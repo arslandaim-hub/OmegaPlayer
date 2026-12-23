@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+
+    <!-- Rounded-Square Obsidian Cinema Badge (API 25 fallback) -->
+    <path android:pathData="M18,2 L54,2 Q70,2 70,18 L70,54 Q70,70 54,70 L18,70 Q2,70 2,54 L2,18 Q2,2 18,2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="12"
+                android:startY="2"
+                android:endX="60"
+                android:endY="70">
+                <item android:color="#FF0B0D14" android:offset="0.0" />
+                <item android:color="#FF121624" android:offset="0.55" />
+                <item android:color="#FF1C2338" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Ambient Ember Glow -->
+    <path android:pathData="M36,36m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="36"
+                android:centerY="36"
+                android:gradientRadius="30">
+                <item android:color="#52FF5E1A" android:offset="0.0" />
+                <item android:color="#1CF59E0B" android:offset="0.48" />
+                <item android:color="#00000000" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Precision Geometric Omega Arch -->
+    <path
+        android:pathData="M14.0,53.5 L22.8,53.5 L23.7,52.0 A19.5,19.5 0,1 1,48.3 52.0 L49.2,53.5 L58.0,53.5"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="36"
+                android:startY="14"
+                android:endX="36"
+                android:endY="56">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFE5EBF5" android:offset="0.62" />
+                <item android:color="#FFC4CFDF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Centered Rounded Cinema Play Triangle -->
+    <path android:pathData="M30.8,30.2 Q30.8,27.8 33.0,29.0 L43.6,35.1 Q45.8,36.3 43.6,37.5 L33.0,43.6 Q30.8,44.8 30.8,42.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="30"
+                android:startY="28"
+                android:endX="46"
+                android:endY="45">
+                <item android:color="#FFFF7433" android:offset="0.0" />
+                <item android:color="#FFFF5E1A" android:offset="0.48" />
+                <item android:color="#FFF59E0B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

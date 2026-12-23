@@ -34,6 +34,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,6 +71,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
@@ -85,6 +87,8 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -962,15 +966,23 @@ fun PlayerScreen(
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                // Top Scrim + Header
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val hudWidth = maxWidth
+                val isCompactHud = hudWidth < 400.dp
+                val isUltraNarrowHud = hudWidth < 340.dp
+                var hudOverflowOpen by remember { mutableStateOf(false) }
+
+                val hasQueue = (controller?.mediaItemCount ?: 0) > 1
+                val supportsPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+                // Top Scrim + Adaptive Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .background(Brush.verticalGradient(listOf(PlayerScrimTop, Color.Transparent)))
                         .statusBarsPadding()
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = {
@@ -989,12 +1001,13 @@ fun PlayerScreen(
                         Text(
                             text = displayTitle,
                             color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = if (isUltraNarrowHud) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1003,14 +1016,18 @@ fun PlayerScreen(
                                     text = resolutionText,
                                     color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                             if (playbackSpeed != 1f) {
                                 Text(
                                     text = "${playbackSpeed}x",
                                     color = Color.White.copy(alpha = 0.8f),
-                                    style = MaterialTheme.typography.labelSmall
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                             if (loopStartMs >= 0L && loopEndMs > loopStartMs) {
@@ -1018,60 +1035,137 @@ fun PlayerScreen(
                                     text = "A–B Loop",
                                     color = CinemaGold,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                             if (sleepTimerActive) {
                                 Text(
                                     text = "Sleep ${FormatUtils.formatDuration(sleepTimerLeft)}",
                                     color = Color.White.copy(alpha = 0.8f),
-                                    style = MaterialTheme.typography.labelSmall
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
                     }
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        IconButton(onClick = onEnterPip) {
+                    if (!isCompactHud) {
+                        if (supportsPip) {
+                            IconButton(onClick = onEnterPip) {
+                                Icon(
+                                    imageVector = Icons.Default.PictureInPictureAlt,
+                                    contentDescription = stringResource(R.string.pip_mode),
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        IconButton(onClick = { showTracksSheet = true }) {
                             Icon(
-                                imageVector = Icons.Default.PictureInPictureAlt,
-                                contentDescription = stringResource(R.string.pip_mode),
+                                imageVector = Icons.Default.Subtitles,
+                                contentDescription = stringResource(R.string.tracks_title),
                                 tint = Color.White
                             )
                         }
-                    }
-
-                    IconButton(onClick = { showTracksSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Subtitles,
-                            contentDescription = stringResource(R.string.tracks_title),
-                            tint = Color.White
-                        )
-                    }
-
-                    if ((controller?.mediaItemCount ?: 0) > 1) {
-                        IconButton(onClick = { showQueueSheet = true }) {
+                        if (hasQueue) {
+                            IconButton(onClick = { showQueueSheet = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                    contentDescription = stringResource(R.string.queue),
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        IconButton(onClick = { showToolsSheet = true }) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                                contentDescription = stringResource(R.string.queue),
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = stringResource(R.string.playback_tools),
                                 tint = Color.White
                             )
                         }
-                    }
-
-                    IconButton(onClick = { showToolsSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Tune,
-                            contentDescription = stringResource(R.string.playback_tools),
-                            tint = Color.White
-                        )
+                    } else {
+                        if (!isUltraNarrowHud) {
+                            IconButton(onClick = { showTracksSheet = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Subtitles,
+                                    contentDescription = stringResource(R.string.tracks_title),
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        Box {
+                            IconButton(onClick = { hudOverflowOpen = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = stringResource(R.string.action_more),
+                                    tint = Color.White
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = hudOverflowOpen,
+                                onDismissRequest = { hudOverflowOpen = false }
+                            ) {
+                                if (isUltraNarrowHud) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.tracks_title)) },
+                                        leadingIcon = { Icon(Icons.Default.Subtitles, contentDescription = null) },
+                                        onClick = {
+                                            hudOverflowOpen = false
+                                            showTracksSheet = true
+                                        }
+                                    )
+                                }
+                                if (supportsPip) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.pip_mode)) },
+                                        leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, contentDescription = null) },
+                                        onClick = {
+                                            hudOverflowOpen = false
+                                            onEnterPip()
+                                        }
+                                    )
+                                }
+                                if (hasQueue) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.queue)) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
+                                        onClick = {
+                                            hudOverflowOpen = false
+                                            showQueueSheet = true
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.playback_tools)) },
+                                    leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null) },
+                                    onClick = {
+                                        hudOverflowOpen = false
+                                        showToolsSheet = true
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
 
-                // Center Transport Deck
+                // Responsive Center Transport Deck
+                val deckSpacing = when {
+                    isUltraNarrowHud -> 6.dp
+                    isCompactHud -> 12.dp
+                    else -> 22.dp
+                }
+                val playButtonSize = if (isUltraNarrowHud) 54.dp else if (isCompactHud) 60.dp else 66.dp
+                val deckIconSize = if (isUltraNarrowHud) 26.dp else 32.dp
+                val seekIconSize = if (isUltraNarrowHud) 28.dp else 34.dp
+                val secondaryBtnSize = if (isUltraNarrowHud) 40.dp else 48.dp
+
                 Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(deckSpacing),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val hasPrev = controller?.hasPreviousMediaItem() == true
@@ -1080,13 +1174,14 @@ fun PlayerScreen(
                     if (hasPrev || hasNext) {
                         IconButton(
                             onClick = { controller?.seekToPreviousMediaItem() },
-                            enabled = hasPrev
+                            enabled = hasPrev,
+                            modifier = Modifier.size(secondaryBtnSize)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SkipPrevious,
                                 contentDescription = "Previous video",
                                 tint = if (hasPrev) Color.White else Color.White.copy(alpha = 0.35f),
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(deckIconSize)
                             )
                         }
                     }
@@ -1098,13 +1193,14 @@ fun PlayerScreen(
                                 ctrl.seekTo(target)
                                 currentPosition = target
                             }
-                        }
+                        },
+                        modifier = Modifier.size(secondaryBtnSize)
                     ) {
                         Icon(
                             imageVector = Icons.Default.FastRewind,
                             contentDescription = "Rewind",
                             tint = Color.White,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(seekIconSize)
                         )
                     }
 
@@ -1116,14 +1212,14 @@ fun PlayerScreen(
                         },
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                        modifier = Modifier.size(66.dp)
+                        modifier = Modifier.size(playButtonSize)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
                                 tint = Color.White,
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(if (isUltraNarrowHud) 32.dp else 38.dp)
                             )
                         }
                     }
@@ -1136,26 +1232,28 @@ fun PlayerScreen(
                                 ctrl.seekTo(target)
                                 currentPosition = target
                             }
-                        }
+                        },
+                        modifier = Modifier.size(secondaryBtnSize)
                     ) {
                         Icon(
                             imageVector = Icons.Default.FastForward,
                             contentDescription = "Forward",
                             tint = Color.White,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(seekIconSize)
                         )
                     }
 
                     if (hasPrev || hasNext) {
                         IconButton(
                             onClick = { controller?.seekToNextMediaItem() },
-                            enabled = hasNext
+                            enabled = hasNext,
+                            modifier = Modifier.size(secondaryBtnSize)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SkipNext,
                                 contentDescription = "Next video",
                                 tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.35f),
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(deckIconSize)
                             )
                         }
                     }

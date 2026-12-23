@@ -18,24 +18,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
@@ -80,6 +81,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -216,7 +218,7 @@ fun AudioPlayerScreen(
         ?: stringResource(R.string.unknown_artist)
     val album = currentMediaItem?.mediaMetadata?.albumTitle?.toString()
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -231,18 +233,31 @@ fun AudioPlayerScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        val availW = maxWidth
+        val availH = maxHeight
+        val fontScale = LocalDensity.current.fontScale
+        val isCompactW = availW < 350.dp
+        val isShortH = availH < 620.dp
+        val artSize = minOf(availW * 0.72f, availH * 0.36f, 300.dp).coerceAtLeast(136.dp)
+        val playBtnSize = if (isCompactW) 60.dp else 72.dp
+        val skipBtnSize = if (isCompactW) 42.dp else 50.dp
+        val sideBtnSize = if (isCompactW) 40.dp else 48.dp
+        val scrollUtilityBar = isCompactW || fontScale > 1.25f
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = availH)
+                .padding(horizontal = if (isCompactW) 16.dp else 24.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Bar
+            // Top Bar (weight(1f) prevents middle title from ever overlapping side icons)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
@@ -251,12 +266,17 @@ fun AudioPlayerScreen(
                         modifier = Modifier.size(30.dp)
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = stringResource(R.string.now_playing).uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (!album.isNullOrBlank()) {
                         Text(
@@ -264,8 +284,7 @@ fun AudioPlayerScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 200.dp)
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -277,12 +296,12 @@ fun AudioPlayerScreen(
                 }
             }
 
+            if (isShortH) Spacer(modifier = Modifier.height(10.dp))
+
             // Responsive Album Artwork Card
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.76f)
-                    .widthIn(max = 310.dp)
-                    .aspectRatio(1f)
+                    .size(artSize)
                     .scale(artworkScale)
                     .shadow(24.dp, RoundedCornerShape(28.dp), spotColor = animatedAccent.copy(alpha = 0.55f))
                     .clip(RoundedCornerShape(28.dp))
@@ -293,7 +312,7 @@ fun AudioPlayerScreen(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
                     tint = animatedAccent.copy(alpha = 0.7f),
-                    modifier = Modifier.size(84.dp)
+                    modifier = Modifier.size((artSize * 0.32f).coerceIn(48.dp, 84.dp))
                 )
                 if (artworkUri != null) {
                     AsyncImage(
@@ -304,6 +323,8 @@ fun AudioPlayerScreen(
                     )
                 }
             }
+
+            if (isShortH) Spacer(modifier = Modifier.height(12.dp))
 
             // Track Info & Scrubber
             Column(
@@ -318,7 +339,7 @@ fun AudioPlayerScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = if (isCompactW) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -379,15 +400,20 @@ fun AudioPlayerScreen(
                 }
             }
 
-            // Primary Transport Controls
+            // Responsive Primary Transport Controls
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {
-                    controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
-                }) {
+                IconButton(
+                    onClick = {
+                        controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+                    },
+                    modifier = Modifier.size(sideBtnSize)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Shuffle,
                         contentDescription = "Shuffle",
@@ -398,12 +424,12 @@ fun AudioPlayerScreen(
 
                 IconButton(
                     onClick = { controller?.seekToPrevious() },
-                    modifier = Modifier.size(50.dp)
+                    modifier = Modifier.size(skipBtnSize)
                 ) {
                     Icon(
                         imageVector = Icons.Default.SkipPrevious,
                         contentDescription = "Previous track",
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(if (isCompactW) 28.dp else 34.dp)
                     )
                 }
 
@@ -413,38 +439,41 @@ fun AudioPlayerScreen(
                     },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(72.dp)
+                    modifier = Modifier.size(playBtnSize)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(if (isCompactW) 32.dp else 38.dp)
                         )
                     }
                 }
 
                 IconButton(
                     onClick = { controller?.seekToNext() },
-                    modifier = Modifier.size(50.dp)
+                    modifier = Modifier.size(skipBtnSize)
                 ) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next track",
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(if (isCompactW) 28.dp else 34.dp)
                     )
                 }
 
-                IconButton(onClick = {
-                    controller?.let { ctrl ->
-                        ctrl.repeatMode = when (ctrl.repeatMode) {
-                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                            else -> Player.REPEAT_MODE_OFF
+                IconButton(
+                    onClick = {
+                        controller?.let { ctrl ->
+                            ctrl.repeatMode = when (ctrl.repeatMode) {
+                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                else -> Player.REPEAT_MODE_OFF
+                            }
                         }
-                    }
-                }) {
+                    },
+                    modifier = Modifier.size(sideBtnSize)
+                ) {
                     Icon(
                         imageVector = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                         contentDescription = "Repeat",
@@ -454,11 +483,19 @@ fun AudioPlayerScreen(
                 }
             }
 
-            // Utility Bar (EQ, Speed, Sleep Timer, Queue)
-            Row(
-                modifier = Modifier
+            // Utility Bar (EQ, Speed, Sleep Timer) — scrollable when narrow or enlarged
+            val pillRowModifier = if (scrollUtilityBar) {
+                Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            }
+            Row(
+                modifier = pillRowModifier,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 AudioUtilityPill(
@@ -466,14 +503,14 @@ fun AudioPlayerScreen(
                     label = if (eqState.enabled) eqState.presetName else stringResource(R.string.equalizer),
                     highlighted = eqState.enabled,
                     onClick = { showEqualizer = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = if (scrollUtilityBar) Modifier else Modifier.weight(1f)
                 )
                 AudioUtilityPill(
                     icon = Icons.Default.Speed,
                     label = "${playbackSpeed}x",
                     highlighted = playbackSpeed != 1f,
                     onClick = { showSpeedSheet = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = if (scrollUtilityBar) Modifier else Modifier.weight(1f)
                 )
                 AudioUtilityPill(
                     icon = Icons.Default.Bedtime,
@@ -484,7 +521,7 @@ fun AudioPlayerScreen(
                     },
                     highlighted = sleepTimerActive,
                     onClick = { showSleepDialog = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = if (scrollUtilityBar) Modifier else Modifier.weight(1f)
                 )
             }
         }

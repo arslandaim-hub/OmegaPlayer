@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,7 +40,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Folder
@@ -88,6 +88,9 @@ import androidx.fragment.app.FragmentActivity
 import com.arslandaim.omegaplayer.R
 import com.arslandaim.omegaplayer.data.LockedVideo
 import com.arslandaim.omegaplayer.ui.common.EmptyMediaState
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBar
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBarAction
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBarLeading
 import com.arslandaim.omegaplayer.ui.feature.library.components.VideoThumbnailBox
 import com.arslandaim.omegaplayer.util.FormatUtils
 import com.arslandaim.omegaplayer.util.findActivity
@@ -397,132 +400,159 @@ private fun VaultUnlockView(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp)
-            .padding(top = 28.dp, bottom = bottomPadding + 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(bottom = bottomPadding)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Surface(
-                modifier = Modifier.size(60.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = stringResource(R.string.enter_pin_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = if (pinError) "Incorrect PIN. Try again." else stringResource(R.string.enter_pin_sub),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (pinError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        val availWidth = maxWidth
+        val availHeight = maxHeight
+        val isShort = availHeight < 580.dp
+        val isNarrow = availWidth < 340.dp
+        val keySize = ((availWidth - 96.dp) / 3f)
+            .coerceIn(52.dp, if (isShort) 58.dp else 68.dp)
+        val keyHSpacing = if (isNarrow) 14.dp else 22.dp
+        val keyVSpacing = if (isShort) 8.dp else 12.dp
+        val badgeSize = if (isShort) 48.dp else 60.dp
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 4 PIN Dots
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) }
-            ) {
-                repeat(4) { idx ->
-                    val filled = idx < enteredPin.length
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    pinError -> MaterialTheme.colorScheme.error
-                                    filled -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                }
-                            )
-                    )
-                }
-            }
-        }
-
-        // Numeric Keypad
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (isNarrow) 16.dp else 24.dp)
+                .padding(top = if (isShort) 14.dp else 28.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (isShort) 16.dp else 24.dp)
         ) {
-            val rows = listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9")
-            )
-            rows.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                    row.forEach { d ->
-                        KeypadCircleButton(label = d, onClick = { onDigitPressed(d) })
-                    }
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (canUseBiometric) {
-                    Surface(
-                        onClick = { launchBiometricPrompt() },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.size(68.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Fingerprint,
-                                contentDescription = stringResource(R.string.use_fingerprint),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                    }
-                } else {
-                    Spacer(modifier = Modifier.size(68.dp))
-                }
-
-                KeypadCircleButton(label = "0", onClick = { onDigitPressed("0") })
-
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(
-                    onClick = {
-                        if (enteredPin.isNotEmpty()) {
-                            enteredPin = enteredPin.dropLast(1)
-                        }
-                    },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(68.dp)
+                    modifier = Modifier.size(badgeSize),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Backspace,
-                            contentDescription = "Backspace",
-                            tint = MaterialTheme.colorScheme.onSurface
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(if (isShort) 24.dp else 28.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(if (isShort) 10.dp else 14.dp))
+                Text(
+                    text = stringResource(R.string.enter_pin_title),
+                    style = if (isShort) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (pinError) "Incorrect PIN. Try again." else stringResource(R.string.enter_pin_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (pinError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(if (isShort) 14.dp else 22.dp))
+
+                // 4 PIN Dots
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) }
+                ) {
+                    repeat(4) { idx ->
+                        val filled = idx < enteredPin.length
+                        Box(
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        pinError -> MaterialTheme.colorScheme.error
+                                        filled -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
+                                )
                         )
                     }
                 }
             }
 
-            TextButton(onClick = { showForgotDialog = true }) {
-                Text(stringResource(R.string.forgot_pin))
+            // Responsive Numeric Keypad
+            Column(
+                verticalArrangement = Arrangement.spacedBy(keyVSpacing),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val rows = listOf(
+                    listOf("1", "2", "3"),
+                    listOf("4", "5", "6"),
+                    listOf("7", "8", "9")
+                )
+                rows.forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(keyHSpacing)) {
+                        row.forEach { d ->
+                            KeypadCircleButton(
+                                label = d,
+                                size = keySize,
+                                onClick = { onDigitPressed(d) }
+                            )
+                        }
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(keyHSpacing),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (canUseBiometric) {
+                        Surface(
+                            onClick = { launchBiometricPrompt() },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            modifier = Modifier.size(keySize)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Fingerprint,
+                                    contentDescription = stringResource(R.string.use_fingerprint),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(keySize))
+                    }
+
+                    KeypadCircleButton(
+                        label = "0",
+                        size = keySize,
+                        onClick = { onDigitPressed("0") }
+                    )
+
+                    Surface(
+                        onClick = {
+                            if (enteredPin.isNotEmpty()) {
+                                enteredPin = enteredPin.dropLast(1)
+                            }
+                        },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(keySize)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                contentDescription = "Backspace",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                TextButton(onClick = { showForgotDialog = true }) {
+                    Text(stringResource(R.string.forgot_pin))
+                }
             }
         }
     }
@@ -538,18 +568,22 @@ private fun VaultUnlockView(
 }
 
 @Composable
-private fun KeypadCircleButton(label: String, onClick: () -> Unit) {
+private fun KeypadCircleButton(
+    label: String,
+    size: Dp,
+    onClick: () -> Unit
+) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        modifier = Modifier.size(68.dp)
+        modifier = Modifier.size(size)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.headlineSmall,
+                style = if (size < 58.dp) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -686,42 +720,27 @@ private fun VaultContentView(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (expandedFolder != null) {
-                IconButton(onClick = { viewModel.setExpandedFolder(null) }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = expandedFolder ?: stringResource(R.string.locker_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        OmegaTopBar(
+            title = expandedFolder ?: stringResource(R.string.locker_title),
+            subtitle = if (expandedFolder != null) {
+                "${grouped[expandedFolder]?.size ?: 0} protected file(s)"
+            } else {
+                "${lockedItems.size} protected file(s)"
+            },
+            leading = if (expandedFolder != null) {
+                OmegaTopBarLeading.Back { viewModel.setExpandedFolder(null) }
+            } else {
+                OmegaTopBarLeading.BadgeIcon(icon = Icons.Default.Shield)
+            },
+            actions = listOf(
+                OmegaTopBarAction(
+                    icon = Icons.Default.Lock,
+                    label = "Lock Vault",
+                    highlighted = true,
+                    onClick = { viewModel.lock() }
                 )
-                Text(
-                    text = "${lockedItems.size} protected file(s)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = { viewModel.lock() }) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = "Lock Vault",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
+            )
+        )
 
         if (lockedItems.isEmpty()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

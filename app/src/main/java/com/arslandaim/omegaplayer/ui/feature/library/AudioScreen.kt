@@ -18,7 +18,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -87,6 +88,9 @@ import com.arslandaim.omegaplayer.ui.common.CreatePlaylistDialog
 import com.arslandaim.omegaplayer.ui.common.DeleteWarningDialog
 import com.arslandaim.omegaplayer.ui.common.EmptyMediaState
 import com.arslandaim.omegaplayer.ui.common.MoveToFolderSheet
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBar
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBarAction
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBarLeading
 import com.arslandaim.omegaplayer.ui.common.SelectionActionHeader
 import com.arslandaim.omegaplayer.ui.common.SortBottomSheet
 import com.arslandaim.omegaplayer.ui.common.VideoListShimmer
@@ -437,90 +441,63 @@ fun AudioScreen(
                 }
             )
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (selectedFolderId != null || selectedPlaylist != null) {
-                    IconButton(onClick = {
+            val isDetail = selectedFolderId != null || selectedPlaylist != null
+            val topTitle = when {
+                selectedPlaylist != null -> selectedPlaylist!!.name
+                selectedFolderName != null -> selectedFolderName!!
+                else -> stringResource(R.string.nav_audio)
+            }
+            val topSubtitle = when {
+                selectedPlaylist != null -> "${playlistAudios.size} tracks"
+                selectedFolderId != null -> "${visibleAudios.size} tracks"
+                else -> "${allAudios.size} tracks · ${filteredFolders.size} folders"
+            }
+
+            OmegaTopBar(
+                title = topTitle,
+                subtitle = topSubtitle,
+                leading = if (isDetail) {
+                    OmegaTopBarLeading.Back {
                         if (selectedPlaylist != null) selectedPlaylist = null
                         else audioViewModel.clearSelectedFolder()
-                    }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back)
-                        )
                     }
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when {
-                            selectedPlaylist != null -> selectedPlaylist!!.name
-                            selectedFolderName != null -> selectedFolderName!!
-                            else -> stringResource(R.string.nav_audio)
-                        },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                } else {
+                    OmegaTopBarLeading.BadgeIcon(
+                        icon = Icons.Default.LibraryMusic,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer
                     )
-                    if (selectedFolderId == null && selectedPlaylist == null) {
-                        Text(
-                            text = "${allAudios.size} offline tracks",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                IconButton(onClick = {
-                    isSearchVisible = !isSearchVisible
-                    if (!isSearchVisible) audioViewModel.setSearchQuery("")
-                }) {
-                    Icon(
-                        imageVector = if (isSearchVisible) Icons.Default.Close else Icons.Default.Search,
-                        contentDescription = "Search"
-                    )
-                }
-                IconButton(onClick = { showSortSheet = true }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                        contentDescription = stringResource(R.string.sort_by)
-                    )
-                }
-                IconButton(onClick = { isGridView = !isGridView }) {
-                    Icon(
-                        imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                        contentDescription = "Toggle layout"
-                    )
-                }
-                IconButton(onClick = { audioViewModel.refreshAudios() }) {
-                    Icon(imageVector = Icons.Default.Refresh, contentDescription = "Refresh")
-                }
-            }
-        }
-
-        AnimatedVisibility(visible = isSearchVisible) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { audioViewModel.setSearchQuery(it) },
-                placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { audioViewModel.setSearchQuery("") }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
-                        }
-                    }
                 },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                actions = listOf(
+                    OmegaTopBarAction(
+                        icon = Icons.Default.Search,
+                        label = "Search",
+                        onClick = { isSearchVisible = true }
+                    ),
+                    OmegaTopBarAction(
+                        icon = Icons.AutoMirrored.Filled.Sort,
+                        label = stringResource(R.string.sort_by),
+                        onClick = { showSortSheet = true }
+                    ),
+                    OmegaTopBarAction(
+                        icon = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                        label = if (isGridView) "List view" else "Grid view",
+                        onClick = { isGridView = !isGridView }
+                    ),
+                    OmegaTopBarAction(
+                        icon = Icons.Default.Refresh,
+                        label = "Refresh",
+                        onClick = { audioViewModel.refreshAudios() }
+                    )
+                ),
+                searchActive = isSearchVisible,
+                searchQuery = searchQuery,
+                searchPlaceholder = stringResource(R.string.search_placeholder),
+                onSearchQueryChange = { audioViewModel.setSearchQuery(it) },
+                onCloseSearch = {
+                    isSearchVisible = false
+                    audioViewModel.setSearchQuery("")
+                }
             )
         }
 
@@ -528,6 +505,7 @@ fun AudioScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -540,7 +518,9 @@ fun AudioScreen(
                         label = {
                             Text(
                                 text = stringResource(tab.labelRes),
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
@@ -549,7 +529,6 @@ fun AudioScreen(
                         )
                     )
                 }
-                Spacer(modifier = Modifier.weight(1f))
                 if (subTab == AudioSubTab.PLAYLISTS) {
                     FilledTonalButton(
                         onClick = { showCreatePlaylist = true },
@@ -557,7 +536,12 @@ fun AudioScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("New", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "New",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -905,7 +889,7 @@ private fun AudioCollectionContent(
 
         if (isGrid) {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(minSize = 156.dp),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,

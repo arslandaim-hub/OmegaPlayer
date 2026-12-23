@@ -23,6 +23,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -88,6 +91,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.arslandaim.omegaplayer.R
 import com.arslandaim.omegaplayer.data.AppTheme
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBar
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBarLeading
 import com.arslandaim.omegaplayer.ui.feature.library.components.StorageBreakdownCard
 import com.arslandaim.omegaplayer.viewmodel.LockerViewModel
 import com.arslandaim.omegaplayer.viewmodel.StorageViewModel
@@ -95,6 +100,7 @@ import com.arslandaim.omegaplayer.viewmodel.ThemeViewModel
 import com.arslandaim.omegaplayer.viewmodel.VideoViewModel
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     lockerViewModel: LockerViewModel,
@@ -160,60 +166,69 @@ fun SettingsScreen(
         ) == BiometricManager.BIOMETRIC_SUCCESS
     }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 10.dp,
-            bottom = bottomPadding + 24.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .statusBarsPadding()
     ) {
-        item {
-            Text(
-                text = stringResource(R.string.settings_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
-        }
+        OmegaTopBar(
+            title = stringResource(R.string.settings_title),
+            subtitle = "Playback, theme & privacy",
+            leading = OmegaTopBarLeading.BadgeIcon(icon = Icons.Default.Settings),
+            trailingBadgeText = "v$appVersionName"
+        )
 
-        // Appearance
-        item {
-            SettingsSection(title = stringResource(R.string.section_appearance)) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingsIconBadge(Icons.Default.Palette)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.app_theme),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val themeOptions = listOf(
-                            AppTheme.SYSTEM to stringResource(R.string.theme_system),
-                            AppTheme.DARK to stringResource(R.string.theme_dark),
-                            AppTheme.LIGHT to stringResource(R.string.theme_light)
-                        )
-                        themeOptions.forEach { (mode, label) ->
-                            FilterChip(
-                                selected = currentTheme == mode,
-                                onClick = { themeViewModel.setTheme(mode) },
-                                label = { Text(label) },
-                                modifier = Modifier.weight(1f)
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 14.dp,
+                bottom = bottomPadding + 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Appearance
+            item {
+                SettingsSection(title = stringResource(R.string.section_appearance)) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SettingsIconBadge(Icons.Default.Palette)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.app_theme),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            val themeOptions = listOf(
+                                AppTheme.SYSTEM to stringResource(R.string.theme_system),
+                                AppTheme.DARK to stringResource(R.string.theme_dark),
+                                AppTheme.LIGHT to stringResource(R.string.theme_light)
+                            )
+                            themeOptions.forEach { (mode, label) ->
+                                FilterChip(
+                                    selected = currentTheme == mode,
+                                    onClick = { themeViewModel.setTheme(mode) },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                )
+                            }
+                        }
                     }
-                }
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     SettingsDivider()
@@ -276,16 +291,22 @@ fun SettingsScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         listOf(5, 10, 15, 30).forEach { sec ->
                             FilterChip(
                                 selected = playbackPrefs.seekStepSeconds == sec,
                                 onClick = { themeViewModel.setSeekStepSeconds(sec) },
-                                label = { Text("${sec}s") },
-                                modifier = Modifier.weight(1f)
+                                label = {
+                                    Text(
+                                        text = "${sec}s",
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             )
                         }
                     }
@@ -440,6 +461,7 @@ fun SettingsScreen(
                     }
                 )
             }
+        }
         }
     }
 

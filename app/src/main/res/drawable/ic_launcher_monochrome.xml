@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Monochrome Omega Arch -->
+    <path
+        android:pathData="M30.0,73.0 L39.8,73.0 L40.76,71.44 A21.5,21.5 0,1 1,67.24 71.44 L68.2,73.0 L78.0,73.0"
+        android:strokeWidth="6.0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Monochrome Rounded Play Triangle -->
+    <path
+        android:pathData="M48.5,47.9 Q48.5,45.2 50.9,46.5 L62.6,53.2 Q65.0,54.5 62.6,55.8 L50.9,62.5 Q48.5,63.8 48.5,61.1 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

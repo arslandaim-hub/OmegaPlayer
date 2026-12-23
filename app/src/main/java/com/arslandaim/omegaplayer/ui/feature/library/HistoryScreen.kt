@@ -26,14 +26,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.PlayCircleOutline
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,8 +41,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,11 +58,13 @@ import com.arslandaim.omegaplayer.R
 import com.arslandaim.omegaplayer.data.RecentPlayback
 import com.arslandaim.omegaplayer.ui.common.DeleteWarningDialog
 import com.arslandaim.omegaplayer.ui.common.EmptyMediaState
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBar
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBarAction
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBarLeading
 import com.arslandaim.omegaplayer.ui.feature.library.components.VideoThumbnailBox
 import com.arslandaim.omegaplayer.util.FormatUtils
 import com.arslandaim.omegaplayer.viewmodel.VideoViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
     viewModel: VideoViewModel,
@@ -77,46 +76,36 @@ fun HistoryScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     var deleteConfirmItem by remember { mutableStateOf<RecentPlayback?>(null) }
 
+    val historyActions = buildList {
+        add(
+            OmegaTopBarAction(
+                icon = if (isPaused) Icons.Default.PlayCircleOutline else Icons.Default.PauseCircleOutline,
+                label = if (isPaused) stringResource(R.string.resume_history) else stringResource(R.string.pause_history),
+                highlighted = isPaused,
+                onClick = { viewModel.toggleHistoryPause(!isPaused) }
+            )
+        )
+        if (history.isNotEmpty()) {
+            add(
+                OmegaTopBarAction(
+                    icon = Icons.Default.DeleteSweep,
+                    label = stringResource(R.string.clear_all),
+                    tint = MaterialTheme.colorScheme.error,
+                    onClick = { showClearDialog = true }
+                )
+            )
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.watch_history),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back)
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.toggleHistoryPause(!isPaused) }) {
-                        Icon(
-                            imageVector = if (isPaused) Icons.Default.PlayCircleOutline else Icons.Default.PauseCircleOutline,
-                            contentDescription = if (isPaused) stringResource(R.string.resume_history)
-                            else stringResource(R.string.pause_history),
-                            tint = if (isPaused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    if (history.isNotEmpty()) {
-                        IconButton(onClick = { showClearDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = stringResource(R.string.clear_all),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+            OmegaTopBar(
+                title = stringResource(R.string.watch_history),
+                subtitle = "${history.size} recent item(s)",
+                leading = OmegaTopBarLeading.Back(onBack),
+                actions = historyActions,
+                modifier = Modifier.statusBarsPadding()
             )
         }
     ) { padding ->

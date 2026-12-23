@@ -1,17 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Omega Symbol -->
+    <!-- Soft Drop Shadow Behind Omega Emblem -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M30,82 L46,82 C46,82 36,36 54,36 C72,36 62,82 62,82 L78,82 L78,74 L68,74 C68,74 74,44 54,44 C34,44 40,74 40,74 L30,74 Z" />
+        android:pathData="M30.0,74.5 L39.8,74.5 L40.76,72.94 A21.5,21.5 0,1 1,67.24 72.94 L68.2,74.5 L78.0,74.5"
+        android:strokeWidth="6.4"
+        android:strokeColor="#38000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 
-    <!-- Play Icon inside Omega -->
+    <!-- Precision Geometric Omega Arch (Strictly Inside 66dp Adaptive Safe Zone) -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M48,48 L66,58 L48,68 Z" />
+        android:pathData="M30.0,73.0 L39.8,73.0 L40.76,71.44 A21.5,21.5 0,1 1,67.24 71.44 L68.2,73.0 L78.0,73.0"
+        android:strokeWidth="6.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="30"
+                android:endX="54"
+                android:endY="76">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFE5EBF5" android:offset="0.62" />
+                <item android:color="#FFC4CFDF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
+    <!-- Soft Warm Halo Around Play Emblem -->
+    <path android:pathData="M55,54.5m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="55"
+                android:centerY="54.5"
+                android:gradientRadius="14">
+                <item android:color="#40FF6B2B" android:offset="0.0" />
+                <item android:color="#00FF6B2B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Rounded Cinema Play Triangle Centered Inside Omega Ring -->
+    <path android:pathData="M48.5,47.9 Q48.5,45.2 50.9,46.5 L62.6,53.2 Q65.0,54.5 62.6,55.8 L50.9,62.5 Q48.5,63.8 48.5,61.1 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="48"
+                android:startY="45"
+                android:endX="65"
+                android:endY="64">
+                <item android:color="#FFFF7433" android:offset="0.0" />
+                <item android:color="#FFFF5E1A" android:offset="0.48" />
+                <item android:color="#FFF59E0B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

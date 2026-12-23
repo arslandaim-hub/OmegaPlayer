@@ -19,7 +19,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -89,6 +90,9 @@ import com.arslandaim.omegaplayer.ui.common.CreatePlaylistDialog
 import com.arslandaim.omegaplayer.ui.common.DeleteWarningDialog
 import com.arslandaim.omegaplayer.ui.common.EmptyMediaState
 import com.arslandaim.omegaplayer.ui.common.MoveToFolderSheet
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBar
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBarAction
+import com.arslandaim.omegaplayer.ui.common.OmegaTopBarLeading
 import com.arslandaim.omegaplayer.ui.common.SelectionActionHeader
 import com.arslandaim.omegaplayer.ui.common.SortBottomSheet
 import com.arslandaim.omegaplayer.ui.common.VideoListShimmer
@@ -513,97 +517,59 @@ fun VideosScreen(
                 }
             )
         } else {
-            // Top Header Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (selectedFolderId != null || selectedPlaylist != null) {
-                    IconButton(
-                        onClick = {
-                            if (selectedPlaylist != null) selectedPlaylist = null
-                            else videoViewModel.clearSelectedFolder()
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back)
-                        )
-                    }
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when {
-                            selectedPlaylist != null -> selectedPlaylist!!.name
-                            selectedFolderName != null -> selectedFolderName!!
-                            else -> stringResource(R.string.app_name)
-                        },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (selectedFolderId == null && selectedPlaylist == null) {
-                        Text(
-                            text = "${allVideos.size} offline videos",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                IconButton(onClick = {
-                    isSearchVisible = !isSearchVisible
-                    if (!isSearchVisible) videoViewModel.setSearchQuery("")
-                }) {
-                    Icon(
-                        imageVector = if (isSearchVisible) Icons.Default.Close else Icons.Default.Search,
-                        contentDescription = "Search"
-                    )
-                }
-                IconButton(onClick = { showSortSheet = true }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                        contentDescription = stringResource(R.string.sort_by)
-                    )
-                }
-                IconButton(onClick = { isGridView = !isGridView }) {
-                    Icon(
-                        imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                        contentDescription = "Toggle layout"
-                    )
-                }
-                IconButton(onClick = { videoViewModel.refreshVideos() }) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Refresh"
-                    )
-                }
+            val isDetail = selectedFolderId != null || selectedPlaylist != null
+            val topTitle = when {
+                selectedPlaylist != null -> selectedPlaylist!!.name
+                selectedFolderName != null -> selectedFolderName!!
+                else -> stringResource(R.string.app_name)
             }
-        }
+            val topSubtitle = when {
+                selectedPlaylist != null -> "${playlistVideos.size} videos"
+                selectedFolderId != null -> "${visibleVideos.size} videos"
+                else -> "${allVideos.size} videos · ${filteredFolders.size} folders"
+            }
 
-        // Collapsible Search Bar
-        AnimatedVisibility(visible = isSearchVisible) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { videoViewModel.setSearchQuery(it) },
-                placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { videoViewModel.setSearchQuery("") }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
-                        }
+            OmegaTopBar(
+                title = topTitle,
+                subtitle = topSubtitle,
+                leading = if (isDetail) {
+                    OmegaTopBarLeading.Back {
+                        if (selectedPlaylist != null) selectedPlaylist = null
+                        else videoViewModel.clearSelectedFolder()
                     }
+                } else {
+                    OmegaTopBarLeading.BrandMark
                 },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                actions = listOf(
+                    OmegaTopBarAction(
+                        icon = Icons.Default.Search,
+                        label = "Search",
+                        onClick = { isSearchVisible = true }
+                    ),
+                    OmegaTopBarAction(
+                        icon = Icons.AutoMirrored.Filled.Sort,
+                        label = stringResource(R.string.sort_by),
+                        onClick = { showSortSheet = true }
+                    ),
+                    OmegaTopBarAction(
+                        icon = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                        label = if (isGridView) "List view" else "Grid view",
+                        onClick = { isGridView = !isGridView }
+                    ),
+                    OmegaTopBarAction(
+                        icon = Icons.Default.Refresh,
+                        label = "Refresh",
+                        onClick = { videoViewModel.refreshVideos() }
+                    )
+                ),
+                searchActive = isSearchVisible,
+                searchQuery = searchQuery,
+                searchPlaceholder = stringResource(R.string.search_placeholder),
+                onSearchQueryChange = { videoViewModel.setSearchQuery(it) },
+                onCloseSearch = {
+                    isSearchVisible = false
+                    videoViewModel.setSearchQuery("")
+                }
             )
         }
 
@@ -628,17 +594,22 @@ fun VideosScreen(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { permissionLauncher.launch(requiredMediaPermissions()) }) {
-                        Text(stringResource(R.string.manage_access))
+                        Text(
+                            text = stringResource(R.string.manage_access),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
         }
 
-        // Sub-Tab Selector (Folders | All Videos | Playlists)
+        // Sub-Tab Selector (Folders | All Videos | Playlists) — horizontally scrollable for enlarged displays
         if (selectedFolderId == null && selectedPlaylist == null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -651,7 +622,9 @@ fun VideosScreen(
                         label = {
                             Text(
                                 text = stringResource(tab.labelRes),
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
@@ -660,7 +633,6 @@ fun VideosScreen(
                         )
                     )
                 }
-                Spacer(modifier = Modifier.weight(1f))
                 if (subTab == VideoSubTab.PLAYLISTS) {
                     FilledTonalButton(
                         onClick = { showCreatePlaylist = true },
@@ -668,7 +640,12 @@ fun VideosScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("New", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "New",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -764,7 +741,7 @@ fun VideosScreen(
                         )
                     } else if (isGridView) {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
+                            columns = GridCells.Adaptive(minSize = 156.dp),
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
@@ -1031,7 +1008,7 @@ private fun VideoCollectionContent(
 ) {
     if (isGrid) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(minSize = 156.dp),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
