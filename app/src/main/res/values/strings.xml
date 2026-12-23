@@ -66,10 +66,26 @@
     <string name="menu_add_to_playlist">Add to Playlist</string>
     <string name="menu_remove_from_playlist">Remove from Playlist</string>
     <string name="menu_move_to_locker">Move to Vault</string>
+    <string name="menu_move_to_folder">Move to Folder</string>
     <string name="menu_delete_folder">Delete Folder</string>
     <string name="menu_new_playlist">New Playlist</string>
     <string name="playlist_name_label">Playlist Name</string>
     <string name="no_playlists_yet">No playlists yet</string>
+
+    <!-- Multi-Select & Folder Move -->
+    <string name="selected_count">%1$d selected</string>
+    <string name="select_all">Select All</string>
+    <string name="deselect_all">Deselect All</string>
+    <string name="action_move">Move</string>
+    <string name="action_vault">Vault</string>
+    <string name="action_playlist">Playlist</string>
+    <string name="action_remove">Remove</string>
+    <string name="move_to_folder_title">Move %1$d item(s) to Folder</string>
+    <string name="new_folder">New Folder</string>
+    <string name="folder_name_label">Folder Name</string>
+    <string name="create_folder_hint">Created inside %1$s/</string>
+    <string name="delete_selected_title">Delete Selected Files</string>
+    <string name="delete_selected_confirm">Delete %1$d selected file(s) permanently from your device?</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>

@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -87,6 +88,8 @@ import com.arslandaim.omegaplayer.data.VideoModel
 import com.arslandaim.omegaplayer.ui.common.AddToPlaylistSheet
 import com.arslandaim.omegaplayer.ui.common.CreatePlaylistDialog
 import com.arslandaim.omegaplayer.ui.common.EmptyMediaState
+import com.arslandaim.omegaplayer.ui.common.MoveToFolderSheet
+import com.arslandaim.omegaplayer.ui.common.SelectionActionHeader
 import com.arslandaim.omegaplayer.ui.common.SortBottomSheet
 import com.arslandaim.omegaplayer.ui.common.VideoListShimmer
 import com.arslandaim.omegaplayer.ui.feature.library.components.ContinueWatchingCard
@@ -100,10 +103,14 @@ import com.arslandaim.omegaplayer.ui.feature.locker.StagedVaultEntry
 import com.arslandaim.omegaplayer.ui.feature.locker.bulkPrepareMoveToLocker
 import com.arslandaim.omegaplayer.ui.feature.locker.cleanupStagedVaultFiles
 import com.arslandaim.omegaplayer.ui.feature.locker.prepareMoveToLocker
+import com.arslandaim.omegaplayer.util.MediaFileOps
+import com.arslandaim.omegaplayer.util.MoveToFolderResult
+import com.arslandaim.omegaplayer.util.StagedFolderMove
 import com.arslandaim.omegaplayer.viewmodel.AudioViewModel
 import com.arslandaim.omegaplayer.viewmodel.LockerViewModel
 import com.arslandaim.omegaplayer.viewmodel.VideoViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -120,6 +127,11 @@ internal sealed class PendingMediaOp {
     ) : PendingMediaOp()
 
     data class DeleteConsent(val uris: List<Uri>) : PendingMediaOp()
+
+    data class FolderMoveConsent(
+        val pendingMoves: List<StagedFolderMove>,
+        val alreadyMovedCount: Int
+    ) : PendingMediaOp()
 }
 
 internal enum class MediaAccessStatus { FULL, PARTIAL, DENIED }
@@ -186,6 +198,7 @@ fun VideosScreen(
 
     val isLoading by videoViewModel.isLoading.collectAsState()
     val allVideos by videoViewModel.videos.collectAsState()
+    val allFolders by videoViewModel.folders.collectAsState()
     val filteredVideos by videoViewModel.filteredVideos.collectAsState()
     val filteredFolders by videoViewModel.filteredFolders.collectAsState()
     val selectedFolderId by videoViewModel.selectedFolderId.collectAsState()
@@ -204,11 +217,58 @@ fun VideosScreen(
     var showSortSheet by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
-    var playlistTargetVideo by remember { mutableStateOf<VideoModel?>(null) }
+    var playlistTargetVideos by remember { mutableStateOf<List<VideoModel>>(emptyList()) }
+    var moveTargetVideos by remember { mutableStateOf<List<VideoModel>>(emptyList()) }
+    var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
     var deleteConfirmFolder by remember { mutableStateOf<MediaFolder?>(null) }
     var deleteConfirmPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var pendingOp by remember { mutableStateOf<PendingMediaOp?>(null) }
     var accessStatus by remember { mutableStateOf(checkVideoAccessStatus(context)) }
+    var selectedVideoIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+    val inSelectionMode = selectedVideoIds.isNotEmpty()
+
+    val activePlaylistItems by remember(selectedPlaylist) {
+        selectedPlaylist?.let { audioViewModel.getPlaylistItems(it.id) } ?: flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+
+    val playlistVideos = remember(activePlaylistItems, allVideos) {
+        val videoByUri = allVideos.associateBy { it.uri.toString() }
+        activePlaylistItems.filter { it.mediaType == "video" }.mapNotNull { videoByUri[it.mediaUri] }
+    }
+
+    val visibleVideos = remember(selectedPlaylist, playlistVideos, selectedFolderId, folderVideos, subTab, filteredVideos) {
+        when {
+            selectedPlaylist != null -> playlistVideos
+            selectedFolderId != null -> folderVideos
+            subTab == VideoSubTab.ALL -> filteredVideos
+            else -> emptyList()
+        }
+    }
+
+    val selectedVideos = remember(selectedVideoIds, visibleVideos, allVideos) {
+        val source = if (visibleVideos.isNotEmpty()) visibleVideos else allVideos
+        source.filter { it.id in selectedVideoIds }
+    }
+
+    fun toggleVideoSelection(id: Long) {
+        selectedVideoIds = if (id in selectedVideoIds) selectedVideoIds - id else selectedVideoIds + id
+    }
+
+    fun clearSelection() {
+        selectedVideoIds = emptySet()
+    }
+
+    LaunchedEffect(subTab, selectedFolderId, selectedPlaylist) {
+        selectedVideoIds = emptySet()
+    }
+
+    LaunchedEffect(allVideos) {
+        if (selectedVideoIds.isNotEmpty()) {
+            val validIds = allVideos.map { it.id }.toSet()
+            selectedVideoIds = selectedVideoIds.intersect(validIds)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -261,6 +321,28 @@ fun VideosScreen(
                     Toast.makeText(context, "Deleted successfully", Toast.LENGTH_SHORT).show()
                 }
             }
+            is PendingMediaOp.FolderMoveConsent -> {
+                scope.launch {
+                    if (result.resultCode == Activity.RESULT_OK) {
+                        MediaFileOps.finalizeDeleteConsent(context, op.pendingMoves)
+                        val totalMoved = op.alreadyMovedCount + op.pendingMoves.size
+                        videoViewModel.refreshVideos()
+                        Toast.makeText(context, "Moved $totalMoved video(s)", Toast.LENGTH_SHORT).show()
+                    } else {
+                        MediaFileOps.rollbackStagedMoves(context, op.pendingMoves)
+                        if (op.alreadyMovedCount > 0) {
+                            videoViewModel.refreshVideos()
+                            Toast.makeText(
+                                context,
+                                "Moved ${op.alreadyMovedCount} video(s); remaining cancelled",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            Toast.makeText(context, "Move cancelled", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
             null -> Unit
         }
     }
@@ -269,6 +351,7 @@ fun VideosScreen(
         if (targets.isEmpty()) return
         val uris = targets.map { it.uri }
         videoViewModel.stopIfPlaying(uris)
+        clearSelection()
         scope.launch {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 try {
@@ -299,19 +382,30 @@ fun VideosScreen(
         }
     }
 
-    fun moveSingleVideoToVault(video: VideoModel) {
+    fun moveVideosToVault(targets: List<VideoModel>) {
+        if (targets.isEmpty()) return
         scope.launch {
             val settings = lockerViewModel.getSettings()
             if (settings == null) {
                 Toast.makeText(context, R.string.toast_setup_pin_first, Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            videoViewModel.stopIfPlaying(video.uri)
-            when (val res = prepareMoveToLocker(context, video)) {
+            videoViewModel.stopIfPlaying(targets.map { it.uri })
+            clearSelection()
+            val res = if (targets.size == 1) {
+                prepareMoveToLocker(context, targets.first())
+            } else {
+                bulkPrepareMoveToLocker(context, targets)
+            }
+            when (res) {
                 is MoveToLockerResult.Success -> {
                     lockerViewModel.recordLockedEntries(res.entries)
                     videoViewModel.refreshVideos()
-                    Toast.makeText(context, "Moved to Private Vault", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        "Moved ${res.entries.size} video(s) to Vault",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
                 is MoveToLockerResult.RequiresUserConsent -> {
                     pendingOp = PendingMediaOp.VaultConsent(res.pendingEntries, res.alreadyMovedEntries)
@@ -324,36 +418,39 @@ fun VideosScreen(
         }
     }
 
-    fun moveFolderToVault(folder: MediaFolder) {
+    fun moveVideosToFolder(targets: List<VideoModel>, targetRelativePath: String) {
+        if (targets.isEmpty()) return
+        videoViewModel.stopIfPlaying(targets.map { it.uri })
+        clearSelection()
         scope.launch {
-            val settings = lockerViewModel.getSettings()
-            if (settings == null) {
-                Toast.makeText(context, R.string.toast_setup_pin_first, Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            val items = videoViewModel.getVideosInFolder(folder.id)
-            if (items.isEmpty()) return@launch
-            videoViewModel.stopIfPlaying(items.map { it.uri })
-            when (val res = bulkPrepareMoveToLocker(context, items)) {
-                is MoveToLockerResult.Success -> {
-                    lockerViewModel.recordLockedEntries(res.entries)
+            when (val res = MediaFileOps.moveVideosToFolder(context, targets, targetRelativePath)) {
+                is MoveToFolderResult.Success -> {
                     videoViewModel.refreshVideos()
-                    Toast.makeText(context, "Moved ${res.entries.size} videos to Vault", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Moved ${res.movedCount} video(s)", Toast.LENGTH_SHORT).show()
                 }
-                is MoveToLockerResult.RequiresUserConsent -> {
-                    pendingOp = PendingMediaOp.VaultConsent(res.pendingEntries, res.alreadyMovedEntries)
+                is MoveToFolderResult.RequiresDeleteConsent -> {
+                    pendingOp = PendingMediaOp.FolderMoveConsent(res.pendingMoves, res.alreadyMovedCount)
                     intentSenderLauncher.launch(IntentSenderRequest.Builder(res.intentSender).build())
                 }
-                MoveToLockerResult.Error -> {
-                    Toast.makeText(context, "Failed to move folder to Vault", Toast.LENGTH_SHORT).show()
+                is MoveToFolderResult.NothingToMove -> {
+                    Toast.makeText(context, res.reason, Toast.LENGTH_SHORT).show()
+                }
+                MoveToFolderResult.Error -> {
+                    Toast.makeText(context, "Failed to move video(s)", Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
-    // Handle Back cleanly for folder / playlist / search
-    BackHandler(enabled = selectedFolderId != null || selectedPlaylist != null || isSearchVisible) {
+    fun moveFolderToVault(folder: MediaFolder) {
+        val items = videoViewModel.getVideosInFolder(folder.id)
+        if (items.isNotEmpty()) moveVideosToVault(items)
+    }
+
+    // Handle Back cleanly for selection / search / playlist / folder
+    BackHandler(enabled = inSelectionMode || selectedFolderId != null || selectedPlaylist != null || isSearchVisible) {
         when {
+            inSelectionMode -> clearSelection()
             isSearchVisible -> {
                 isSearchVisible = false
                 videoViewModel.setSearchQuery("")
@@ -372,74 +469,123 @@ fun VideosScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // Top Header Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (selectedFolderId != null || selectedPlaylist != null) {
-                IconButton(
-                    onClick = {
-                        if (selectedPlaylist != null) selectedPlaylist = null
-                        else videoViewModel.clearSelectedFolder()
+        if (inSelectionMode) {
+            val allVisibleSelected = visibleVideos.isNotEmpty() && visibleVideos.all { it.id in selectedVideoIds }
+            SelectionActionHeader(
+                selectedCount = selectedVideoIds.size,
+                allSelected = allVisibleSelected,
+                showRemoveFromPlaylist = selectedPlaylist != null,
+                onClearSelection = ::clearSelection,
+                onToggleSelectAll = {
+                    selectedVideoIds = if (allVisibleSelected) {
+                        emptySet()
+                    } else {
+                        visibleVideos.map { it.id }.toSet()
                     }
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back)
-                    )
+                },
+                onMoveToFolder = {
+                    if (selectedVideos.isNotEmpty()) {
+                        moveTargetVideos = selectedVideos
+                    }
+                },
+                onMoveToVault = { moveVideosToVault(selectedVideos) },
+                onAddToPlaylist = {
+                    if (selectedVideos.isNotEmpty()) {
+                        playlistTargetVideos = selectedVideos
+                    }
+                },
+                onDelete = {
+                    if (selectedVideos.isNotEmpty()) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            requestDeleteVideos(selectedVideos)
+                        } else {
+                            showDeleteSelectedConfirm = true
+                        }
+                    }
+                },
+                onRemoveFromPlaylist = selectedPlaylist?.let { pl ->
+                    {
+                        val targets = selectedVideos
+                        targets.forEach { v -> audioViewModel.removeFromPlaylist(pl.id, v.uri.toString()) }
+                        clearSelection()
+                        Toast.makeText(
+                            context,
+                            "Removed ${targets.size} video(s) from ${pl.name}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
-            }
+            )
+        } else {
+            // Top Header Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (selectedFolderId != null || selectedPlaylist != null) {
+                    IconButton(
+                        onClick = {
+                            if (selectedPlaylist != null) selectedPlaylist = null
+                            else videoViewModel.clearSelectedFolder()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back)
+                        )
+                    }
+                }
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = when {
-                        selectedPlaylist != null -> selectedPlaylist!!.name
-                        selectedFolderName != null -> selectedFolderName!!
-                        else -> stringResource(R.string.app_name)
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (selectedFolderId == null && selectedPlaylist == null) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${allVideos.size} offline videos",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = when {
+                            selectedPlaylist != null -> selectedPlaylist!!.name
+                            selectedFolderName != null -> selectedFolderName!!
+                            else -> stringResource(R.string.app_name)
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (selectedFolderId == null && selectedPlaylist == null) {
+                        Text(
+                            text = "${allVideos.size} offline videos",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                IconButton(onClick = {
+                    isSearchVisible = !isSearchVisible
+                    if (!isSearchVisible) videoViewModel.setSearchQuery("")
+                }) {
+                    Icon(
+                        imageVector = if (isSearchVisible) Icons.Default.Close else Icons.Default.Search,
+                        contentDescription = "Search"
                     )
                 }
-            }
-
-            IconButton(onClick = {
-                isSearchVisible = !isSearchVisible
-                if (!isSearchVisible) videoViewModel.setSearchQuery("")
-            }) {
-                Icon(
-                    imageVector = if (isSearchVisible) Icons.Default.Close else Icons.Default.Search,
-                    contentDescription = "Search"
-                )
-            }
-            IconButton(onClick = { showSortSheet = true }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = stringResource(R.string.sort_by)
-                )
-            }
-            IconButton(onClick = { isGridView = !isGridView }) {
-                Icon(
-                    imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                    contentDescription = "Toggle layout"
-                )
-            }
-            IconButton(onClick = { videoViewModel.refreshVideos() }) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Refresh"
-                )
+                IconButton(onClick = { showSortSheet = true }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = stringResource(R.string.sort_by)
+                    )
+                }
+                IconButton(onClick = { isGridView = !isGridView }) {
+                    Icon(
+                        imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                        contentDescription = "Toggle layout"
+                    )
+                }
+                IconButton(onClick = { videoViewModel.refreshVideos() }) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh"
+                    )
+                }
             }
         }
 
@@ -550,11 +696,6 @@ fun VideosScreen(
                 }
                 selectedPlaylist != null -> {
                     val playlist = selectedPlaylist!!
-                    val playlistItems by audioViewModel.getPlaylistItems(playlist.id).collectAsState(initial = emptyList())
-                    val playlistVideos = remember(playlistItems, allVideos) {
-                        val videoByUri = allVideos.associateBy { it.uri.toString() }
-                        playlistItems.filter { it.mediaType == "video" }.mapNotNull { videoByUri[it.mediaUri] }
-                    }
                     if (playlistVideos.isEmpty()) {
                         EmptyMediaState(
                             icon = Icons.Default.Movie,
@@ -568,13 +709,17 @@ fun VideosScreen(
                             isGrid = isGridView,
                             activeVideoUri = activeVideoUri,
                             watchProgressMap = watchProgressMap,
+                            selectedIds = selectedVideoIds,
+                            inSelectionMode = inSelectionMode,
                             bottomPadding = bottomPadding,
                             onPlay = { v ->
                                 videoViewModel.playVideoQueue(v.uri, playlistVideos)
                                 onVideoClick(v.uri.toString())
                             },
-                            onAddToPlaylist = { playlistTargetVideo = it },
-                            onMoveToVault = { moveSingleVideoToVault(it) },
+                            onToggleSelect = { toggleVideoSelection(it.id) },
+                            onAddToPlaylist = { playlistTargetVideos = listOf(it) },
+                            onMoveToFolder = { moveTargetVideos = listOf(it) },
+                            onMoveToVault = { moveVideosToVault(listOf(it)) },
                             onDelete = { requestDeleteVideos(listOf(it)) },
                             onRemoveFromPlaylist = { v ->
                                 audioViewModel.removeFromPlaylist(playlist.id, v.uri.toString())
@@ -597,13 +742,17 @@ fun VideosScreen(
                             isGrid = isGridView,
                             activeVideoUri = activeVideoUri,
                             watchProgressMap = watchProgressMap,
+                            selectedIds = selectedVideoIds,
+                            inSelectionMode = inSelectionMode,
                             bottomPadding = bottomPadding,
                             onPlay = { v ->
                                 videoViewModel.playVideoQueue(v.uri, folderVideos)
                                 onVideoClick(v.uri.toString())
                             },
-                            onAddToPlaylist = { playlistTargetVideo = it },
-                            onMoveToVault = { moveSingleVideoToVault(it) },
+                            onToggleSelect = { toggleVideoSelection(it.id) },
+                            onAddToPlaylist = { playlistTargetVideos = listOf(it) },
+                            onMoveToFolder = { moveTargetVideos = listOf(it) },
+                            onMoveToVault = { moveVideosToVault(listOf(it)) },
                             onDelete = { requestDeleteVideos(listOf(it)) }
                         )
                     }
@@ -710,13 +859,17 @@ fun VideosScreen(
                             isGrid = isGridView,
                             activeVideoUri = activeVideoUri,
                             watchProgressMap = watchProgressMap,
+                            selectedIds = selectedVideoIds,
+                            inSelectionMode = inSelectionMode,
                             bottomPadding = bottomPadding,
                             onPlay = { v ->
                                 videoViewModel.playVideoQueue(v.uri, filteredVideos)
                                 onVideoClick(v.uri.toString())
                             },
-                            onAddToPlaylist = { playlistTargetVideo = it },
-                            onMoveToVault = { moveSingleVideoToVault(it) },
+                            onToggleSelect = { toggleVideoSelection(it.id) },
+                            onAddToPlaylist = { playlistTargetVideos = listOf(it) },
+                            onMoveToFolder = { moveTargetVideos = listOf(it) },
+                            onMoveToVault = { moveVideosToVault(listOf(it)) },
                             onDelete = { requestDeleteVideos(listOf(it)) }
                         )
                     }
@@ -773,15 +926,71 @@ fun VideosScreen(
         )
     }
 
-    playlistTargetVideo?.let { target ->
+    if (playlistTargetVideos.isNotEmpty()) {
+        val targets = playlistTargetVideos
         AddToPlaylistSheet(
             playlists = playlists,
             onSelectPlaylist = { pl ->
-                audioViewModel.addToPlaylist(pl.id, target.uri.toString(), "video")
-                Toast.makeText(context, "Added to ${pl.name}", Toast.LENGTH_SHORT).show()
+                targets.forEach { v ->
+                    audioViewModel.addToPlaylist(pl.id, v.uri.toString(), "video")
+                }
+                clearSelection()
+                Toast.makeText(
+                    context,
+                    "Added ${targets.size} video(s) to ${pl.name}",
+                    Toast.LENGTH_SHORT
+                ).show()
             },
             onCreatePlaylist = { name -> audioViewModel.createPlaylist(name) },
-            onDismiss = { playlistTargetVideo = null }
+            onDismiss = { playlistTargetVideos = emptyList() }
+        )
+    }
+
+    if (moveTargetVideos.isNotEmpty()) {
+        val targets = moveTargetVideos
+        MoveToFolderSheet(
+            folders = allFolders,
+            isAudio = false,
+            selectedCount = targets.size,
+            onSelectExistingFolder = { folder ->
+                val sampleUri = videoViewModel.getVideosInFolder(folder.id).firstOrNull()?.uri ?: folder.previewUri
+                val relPath = MediaFileOps.resolveTargetRelativePath(
+                    context = context,
+                    sampleUriInFolder = sampleUri,
+                    folderName = folder.name,
+                    isAudio = false
+                )
+                moveTargetVideos = emptyList()
+                moveVideosToFolder(targets, relPath)
+            },
+            onCreateNewFolder = { folderName ->
+                val relPath = "${Environment.DIRECTORY_MOVIES}/${MediaFileOps.sanitizeFolderName(folderName)}/"
+                moveTargetVideos = emptyList()
+                moveVideosToFolder(targets, relPath)
+            },
+            onDismiss = { moveTargetVideos = emptyList() }
+        )
+    }
+
+    if (showDeleteSelectedConfirm) {
+        val targets = selectedVideos
+        AlertDialog(
+            onDismissRequest = { showDeleteSelectedConfirm = false },
+            title = { Text(stringResource(R.string.delete_selected_title)) },
+            text = { Text(stringResource(R.string.delete_selected_confirm, targets.size)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteSelectedConfirm = false
+                    requestDeleteVideos(targets)
+                }) {
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteSelectedConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
         )
     }
 
@@ -835,9 +1044,13 @@ private fun VideoCollectionContent(
     isGrid: Boolean,
     activeVideoUri: String?,
     watchProgressMap: Map<String, com.arslandaim.omegaplayer.data.RecentPlayback>,
+    selectedIds: Set<Long>,
+    inSelectionMode: Boolean,
     bottomPadding: Dp,
     onPlay: (VideoModel) -> Unit,
+    onToggleSelect: (VideoModel) -> Unit,
     onAddToPlaylist: (VideoModel) -> Unit,
+    onMoveToFolder: (VideoModel) -> Unit,
     onMoveToVault: (VideoModel) -> Unit,
     onDelete: (VideoModel) -> Unit,
     onRemoveFromPlaylist: ((VideoModel) -> Unit)? = null
@@ -864,8 +1077,14 @@ private fun VideoCollectionContent(
                     video = video,
                     progressFraction = progress,
                     isActive = activeVideoUri == video.uri.toString(),
-                    onClick = { onPlay(video) },
+                    isSelected = video.id in selectedIds,
+                    inSelectionMode = inSelectionMode,
+                    onClick = {
+                        if (inSelectionMode) onToggleSelect(video) else onPlay(video)
+                    },
+                    onLongClick = { onToggleSelect(video) },
                     onAddToPlaylist = { onAddToPlaylist(video) },
+                    onMoveToFolder = { onMoveToFolder(video) },
                     onMoveToVault = { onMoveToVault(video) },
                     onDelete = { onDelete(video) },
                     onRemoveFromPlaylist = onRemoveFromPlaylist?.let { cb -> { cb(video) } }
@@ -892,8 +1111,14 @@ private fun VideoCollectionContent(
                     video = video,
                     progressFraction = progress,
                     isActive = activeVideoUri == video.uri.toString(),
-                    onClick = { onPlay(video) },
+                    isSelected = video.id in selectedIds,
+                    inSelectionMode = inSelectionMode,
+                    onClick = {
+                        if (inSelectionMode) onToggleSelect(video) else onPlay(video)
+                    },
+                    onLongClick = { onToggleSelect(video) },
                     onAddToPlaylist = { onAddToPlaylist(video) },
+                    onMoveToFolder = { onMoveToFolder(video) },
                     onMoveToVault = { onMoveToVault(video) },
                     onDelete = { onDelete(video) },
                     onRemoveFromPlaylist = onRemoveFromPlaylist?.let { cb -> { cb(video) } }

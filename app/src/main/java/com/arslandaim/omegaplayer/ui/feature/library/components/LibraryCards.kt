@@ -11,7 +11,7 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,8 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -54,8 +57,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -296,34 +301,22 @@ fun VideoFolderRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .width(92.dp)
-                    .aspectRatio(16f / 10f)
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)),
+                contentAlignment = Alignment.Center
             ) {
-                VideoThumbnailBox(
-                    uri = folder.previewUri,
-                    cacheKeyId = folder.previewId,
-                    modifier = Modifier.fillMaxSize()
+                Icon(
+                    imageVector = Icons.Default.Folder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(30.dp)
                 )
-                Surface(
-                    color = BadgeScrim,
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                ) {
-                    Text(
-                        text = "${folder.itemCount}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.width(14.dp))
@@ -414,23 +407,34 @@ fun VideoFolderGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 10f)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center
             ) {
-                VideoThumbnailBox(
-                    uri = folder.previewUri,
-                    cacheKeyId = folder.previewId,
-                    modifier = Modifier.fillMaxSize()
-                )
                 Surface(
-                    color = BadgeScrim,
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    modifier = Modifier.size(56.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
+                        .padding(8.dp)
                 ) {
                     Text(
                         text = "${folder.itemCount} videos",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
@@ -512,13 +516,18 @@ fun VideoItemRow(
     video: VideoModel,
     progressFraction: Float? = null,
     isActive: Boolean = false,
+    isSelected: Boolean = false,
+    inSelectionMode: Boolean = false,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     onAddToPlaylist: () -> Unit,
     onMoveToVault: () -> Unit,
     onDelete: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val resBadge = remember(video.width, video.height) {
         FormatUtils.formatResolutionBadge(video.width, video.height)
     }
@@ -527,17 +536,30 @@ fun VideoItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ),
         shape = RoundedCornerShape(14.dp),
-        color = if (isActive) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
+        color = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            isActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            else -> MaterialTheme.colorScheme.surfaceContainer
         },
         border = BorderStroke(
-            width = if (isActive) 1.dp else 0.5.dp,
-            color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            width = when {
+                isSelected -> 1.5.dp
+                isActive -> 1.dp
+                else -> 0.5.dp
+            },
+            color = when {
+                isSelected -> MaterialTheme.colorScheme.primary
+                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            }
         )
     ) {
         Row(
@@ -564,7 +586,7 @@ fun VideoItemRow(
                     text = video.name,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = if (isActive || isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -578,108 +600,25 @@ fun VideoItemRow(
                 )
             }
 
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.action_more),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                VideoActionMenu(
-                    expanded = menuExpanded,
-                    onDismiss = { menuExpanded = false },
-                    onAddToPlaylist = onAddToPlaylist,
-                    onMoveToVault = onMoveToVault,
-                    onDelete = onDelete,
-                    onRemoveFromPlaylist = onRemoveFromPlaylist
+            if (inSelectionMode) {
+                SelectionIndicatorIcon(
+                    isSelected = isSelected,
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-fun VideoItemGridCard(
-    video: VideoModel,
-    progressFraction: Float? = null,
-    isActive: Boolean = false,
-    onClick: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onMoveToVault: () -> Unit,
-    onDelete: () -> Unit,
-    onRemoveFromPlaylist: (() -> Unit)? = null
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    val resBadge = remember(video.width, video.height) {
-        FormatUtils.formatResolutionBadge(video.width, video.height)
-    }
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isActive) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        border = BorderStroke(
-            width = if (isActive) 1.dp else 0.5.dp,
-            color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        )
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            VideoThumbnailBox(
-                uri = video.uri,
-                cacheKeyId = video.id,
-                durationMs = video.duration,
-                resolutionBadge = resBadge,
-                progressFraction = progressFraction,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = video.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = FormatUtils.formatFileSize(video.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            } else {
                 Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(34.dp)
-                    ) {
+                    IconButton(onClick = { menuExpanded = true }) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = stringResource(R.string.action_more),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     VideoActionMenu(
                         expanded = menuExpanded,
                         onDismiss = { menuExpanded = false },
                         onAddToPlaylist = onAddToPlaylist,
+                        onMoveToFolder = onMoveToFolder,
                         onMoveToVault = onMoveToVault,
                         onDelete = onDelete,
                         onRemoveFromPlaylist = onRemoveFromPlaylist
@@ -691,10 +630,170 @@ fun VideoItemGridCard(
 }
 
 @Composable
+fun VideoItemGridCard(
+    video: VideoModel,
+    progressFraction: Float? = null,
+    isActive: Boolean = false,
+    isSelected: Boolean = false,
+    inSelectionMode: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+    onAddToPlaylist: () -> Unit,
+    onMoveToVault: () -> Unit,
+    onDelete: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val resBadge = remember(video.width, video.height) {
+        FormatUtils.formatResolutionBadge(video.width, video.height)
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ),
+        shape = RoundedCornerShape(14.dp),
+        color = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            isActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            else -> MaterialTheme.colorScheme.surfaceContainer
+        },
+        border = BorderStroke(
+            width = when {
+                isSelected -> 1.5.dp
+                isActive -> 1.dp
+                else -> 0.5.dp
+            },
+            color = when {
+                isSelected -> MaterialTheme.colorScheme.primary
+                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            }
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+            ) {
+                VideoThumbnailBox(
+                    uri = video.uri,
+                    cacheKeyId = video.id,
+                    durationMs = video.duration,
+                    resolutionBadge = resBadge,
+                    progressFraction = progressFraction,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (inSelectionMode) {
+                    SelectionCornerBadge(
+                        isSelected = isSelected,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = if (inSelectionMode) 10.dp else 2.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = video.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isActive || isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = FormatUtils.formatFileSize(video.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (!inSelectionMode) {
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.action_more),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        VideoActionMenu(
+                            expanded = menuExpanded,
+                            onDismiss = { menuExpanded = false },
+                            onAddToPlaylist = onAddToPlaylist,
+                            onMoveToFolder = onMoveToFolder,
+                            onMoveToVault = onMoveToVault,
+                            onDelete = onDelete,
+                            onRemoveFromPlaylist = onRemoveFromPlaylist
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionIndicatorIcon(
+    isSelected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Icon(
+        imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+        contentDescription = null,
+        tint = if (isSelected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        modifier = modifier.size(24.dp)
+    )
+}
+
+@Composable
+private fun SelectionCornerBadge(
+    isSelected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (isSelected) MaterialTheme.colorScheme.surface else BadgeScrim,
+        modifier = modifier.size(26.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun VideoActionMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
     onMoveToVault: () -> Unit,
     onDelete: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)?
@@ -715,6 +814,16 @@ private fun VideoActionMenu(
                 onClick = {
                     onDismiss()
                     onRemoveFromPlaylist()
+                }
+            )
+        }
+        if (onMoveToFolder != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_move_to_folder)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    onMoveToFolder()
                 }
             )
         }
@@ -768,7 +877,7 @@ fun AudioFolderRow(
             Box(
                 modifier = Modifier
                     .size(54.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center
             ) {
@@ -776,16 +885,8 @@ fun AudioFolderRow(
                     imageVector = Icons.Default.Folder,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(30.dp)
                 )
-                if (folder.previewUri != null) {
-                    AsyncImage(
-                        model = folder.previewUri,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.width(14.dp))
@@ -847,13 +948,18 @@ fun AudioItemRow(
     audio: AudioModel,
     isActive: Boolean,
     isPlaying: Boolean,
+    isSelected: Boolean = false,
+    inSelectionMode: Boolean = false,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     onAddToPlaylist: () -> Unit,
     onMoveToVault: () -> Unit,
     onDelete: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val albumArtUri = remember(audio.albumId) {
         ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), audio.albumId)
     }
@@ -862,17 +968,30 @@ fun AudioItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ),
         shape = RoundedCornerShape(14.dp),
-        color = if (isActive) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
+        color = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            isActive -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+            else -> MaterialTheme.colorScheme.surfaceContainer
         },
         border = BorderStroke(
-            width = if (isActive) 1.dp else 0.5.dp,
-            color = if (isActive) MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            width = when {
+                isSelected -> 1.5.dp
+                isActive -> 1.dp
+                else -> 0.5.dp
+            },
+            color = when {
+                isSelected -> MaterialTheme.colorScheme.primary
+                isActive -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            }
         )
     ) {
         Row(
@@ -923,7 +1042,11 @@ fun AudioItemRow(
                     text = audio.name,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                    color = when {
+                        isSelected -> MaterialTheme.colorScheme.primary
+                        isActive -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -937,22 +1060,30 @@ fun AudioItemRow(
                 )
             }
 
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.action_more),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+            if (inSelectionMode) {
+                SelectionIndicatorIcon(
+                    isSelected = isSelected,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+            } else {
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = stringResource(R.string.action_more),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    VideoActionMenu(
+                        expanded = menuExpanded,
+                        onDismiss = { menuExpanded = false },
+                        onAddToPlaylist = onAddToPlaylist,
+                        onMoveToFolder = onMoveToFolder,
+                        onMoveToVault = onMoveToVault,
+                        onDelete = onDelete,
+                        onRemoveFromPlaylist = onRemoveFromPlaylist
                     )
                 }
-                VideoActionMenu(
-                    expanded = menuExpanded,
-                    onDismiss = { menuExpanded = false },
-                    onAddToPlaylist = onAddToPlaylist,
-                    onMoveToVault = onMoveToVault,
-                    onDelete = onDelete,
-                    onRemoveFromPlaylist = onRemoveFromPlaylist
-                )
             }
         }
     }
@@ -963,13 +1094,18 @@ fun AudioItemGridCard(
     audio: AudioModel,
     isActive: Boolean,
     isPlaying: Boolean,
+    isSelected: Boolean = false,
+    inSelectionMode: Boolean = false,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     onAddToPlaylist: () -> Unit,
     onMoveToVault: () -> Unit,
     onDelete: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val albumArtUri = remember(audio.albumId) {
         ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), audio.albumId)
     }
@@ -978,17 +1114,30 @@ fun AudioItemGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ),
         shape = RoundedCornerShape(14.dp),
-        color = if (isActive) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
+        color = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            isActive -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+            else -> MaterialTheme.colorScheme.surfaceContainer
         },
         border = BorderStroke(
-            width = if (isActive) 1.dp else 0.5.dp,
-            color = if (isActive) MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            width = when {
+                isSelected -> 1.5.dp
+                isActive -> 1.dp
+                else -> 0.5.dp
+            },
+            color = when {
+                isSelected -> MaterialTheme.colorScheme.primary
+                isActive -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            }
         )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1042,12 +1191,20 @@ fun AudioItemGridCard(
                         }
                     }
                 }
+                if (inSelectionMode) {
+                    SelectionCornerBadge(
+                        isSelected = isSelected,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                    )
+                }
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 10.dp, end = if (inSelectionMode) 10.dp else 2.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1055,6 +1212,7 @@ fun AudioItemGridCard(
                         text = audio.name,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1066,26 +1224,29 @@ fun AudioItemGridCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.action_more),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                if (!inSelectionMode) {
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.action_more),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        VideoActionMenu(
+                            expanded = menuExpanded,
+                            onDismiss = { menuExpanded = false },
+                            onAddToPlaylist = onAddToPlaylist,
+                            onMoveToFolder = onMoveToFolder,
+                            onMoveToVault = onMoveToVault,
+                            onDelete = onDelete,
+                            onRemoveFromPlaylist = onRemoveFromPlaylist
                         )
                     }
-                    VideoActionMenu(
-                        expanded = menuExpanded,
-                        onDismiss = { menuExpanded = false },
-                        onAddToPlaylist = onAddToPlaylist,
-                        onMoveToVault = onMoveToVault,
-                        onDelete = onDelete,
-                        onRemoveFromPlaylist = onRemoveFromPlaylist
-                    )
                 }
             }
         }

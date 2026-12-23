@@ -1,6 +1,7 @@
 package com.arslandaim.omegaplayer
 
 import com.arslandaim.omegaplayer.util.FormatUtils
+import com.arslandaim.omegaplayer.util.MediaFileOps
 import com.arslandaim.omegaplayer.util.SecurityUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,5 +74,12 @@ class SecurityAndFormatUtilsTest {
         assertEquals("512 B", FormatUtils.formatFileSize(512L))
         assertEquals("1.0 KB", FormatUtils.formatFileSize(1024L))
         assertEquals("1.5 MB", FormatUtils.formatFileSize((1.5 * 1024 * 1024).toLong()))
+    }
+
+    @Test
+    fun sanitizeFolderName_stripsIllegalCharactersAndEdges() {
+        assertEquals("My_Vacation_Clips", MediaFileOps.sanitizeFolderName("  My/Vacation:Clips  "))
+        assertEquals("Archive", MediaFileOps.sanitizeFolderName("..Archive.."))
+        assertEquals("", MediaFileOps.sanitizeFolderName("   ...   "))
     }
 }
