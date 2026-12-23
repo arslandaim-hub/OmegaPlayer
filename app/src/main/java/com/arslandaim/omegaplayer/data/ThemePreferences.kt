@@ -52,6 +52,8 @@ class ThemePreferences(private val context: Context) {
     private val EQ_PRESET_KEY = stringPreferencesKey("eq_preset")
     private val EQ_BANDS_KEY = stringPreferencesKey("eq_bands")
     private val EQ_BASS_KEY = intPreferencesKey("eq_bass_strength")
+    private val AUTO_UPDATE_ENABLED_KEY = booleanPreferencesKey("auto_update_enabled")
+    private val LAST_NOTIFIED_UPDATE_TAG_KEY = stringPreferencesKey("last_notified_update_tag")
 
     val theme: Flow<AppTheme> = context.dataStore.data.map { preferences ->
         val themeName = preferences[THEME_KEY] ?: AppTheme.SYSTEM.name
@@ -68,6 +70,14 @@ class ThemePreferences(private val context: Context) {
 
     val isHistoryPaused: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[HISTORY_PAUSED_KEY] ?: false
+    }
+
+    val autoUpdateEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[AUTO_UPDATE_ENABLED_KEY] ?: false
+    }
+
+    val lastNotifiedUpdateTag: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[LAST_NOTIFIED_UPDATE_TAG_KEY] ?: ""
     }
 
     val playbackPreferences: Flow<PlaybackPreferences> = context.dataStore.data.map { prefs ->
@@ -132,5 +142,13 @@ class ThemePreferences(private val context: Context) {
             prefs[EQ_BANDS_KEY] = eq.bandLevels.joinToString(",")
             prefs[EQ_BASS_KEY] = eq.bassBoostStrength.coerceIn(0, 1000)
         }
+    }
+
+    suspend fun saveAutoUpdateEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[AUTO_UPDATE_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun saveLastNotifiedUpdateTag(tag: String) {
+        context.dataStore.edit { it[LAST_NOTIFIED_UPDATE_TAG_KEY] = tag }
     }
 }

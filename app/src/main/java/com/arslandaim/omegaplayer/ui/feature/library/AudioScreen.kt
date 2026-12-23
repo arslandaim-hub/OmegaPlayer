@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -61,7 +60,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -86,6 +84,7 @@ import com.arslandaim.omegaplayer.data.MediaFolder
 import com.arslandaim.omegaplayer.data.Playlist
 import com.arslandaim.omegaplayer.ui.common.AddToPlaylistSheet
 import com.arslandaim.omegaplayer.ui.common.CreatePlaylistDialog
+import com.arslandaim.omegaplayer.ui.common.DeleteWarningDialog
 import com.arslandaim.omegaplayer.ui.common.EmptyMediaState
 import com.arslandaim.omegaplayer.ui.common.MoveToFolderSheet
 import com.arslandaim.omegaplayer.ui.common.SelectionActionHeader
@@ -159,7 +158,7 @@ fun AudioScreen(
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var playlistTargetAudios by remember { mutableStateOf<List<AudioModel>>(emptyList()) }
     var moveTargetAudios by remember { mutableStateOf<List<AudioModel>>(emptyList()) }
-    var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
+    var deleteConfirmAudios by remember { mutableStateOf<List<AudioModel>>(emptyList()) }
     var deleteConfirmFolder by remember { mutableStateOf<MediaFolder?>(null) }
     var deleteConfirmPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var pendingOp by remember { mutableStateOf<PendingMediaOp?>(null) }
@@ -421,11 +420,7 @@ fun AudioScreen(
                 },
                 onDelete = {
                     if (selectedAudios.isNotEmpty()) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            requestDeleteAudios(selectedAudios)
-                        } else {
-                            showDeleteSelectedConfirm = true
-                        }
+                        deleteConfirmAudios = selectedAudios
                     }
                 },
                 onRemoveFromPlaylist = selectedPlaylist?.let { pl ->
@@ -610,7 +605,7 @@ fun AudioScreen(
                             onAddToPlaylist = { playlistTargetAudios = listOf(it) },
                             onMoveToFolder = { moveTargetAudios = listOf(it) },
                             onMoveToVault = { moveAudiosToVault(listOf(it)) },
-                            onDelete = { requestDeleteAudios(listOf(it)) },
+                            onDelete = { deleteConfirmAudios = listOf(it) },
                             onRemoveFromPlaylist = { a ->
                                 audioViewModel.removeFromPlaylist(playlist.id, a.uri.toString())
                             }
@@ -653,7 +648,7 @@ fun AudioScreen(
                             onAddToPlaylist = { playlistTargetAudios = listOf(it) },
                             onMoveToFolder = { moveTargetAudios = listOf(it) },
                             onMoveToVault = { moveAudiosToVault(listOf(it)) },
-                            onDelete = { requestDeleteAudios(listOf(it)) }
+                            onDelete = { deleteConfirmAudios = listOf(it) }
                         )
                     }
                 }
@@ -684,7 +679,7 @@ fun AudioScreen(
                             onAddToPlaylist = { playlistTargetAudios = listOf(it) },
                             onMoveToFolder = { moveTargetAudios = listOf(it) },
                             onMoveToVault = { moveAudiosToVault(listOf(it)) },
-                            onDelete = { requestDeleteAudios(listOf(it)) }
+                            onDelete = { deleteConfirmAudios = listOf(it) }
                         )
                     }
                 }
@@ -817,68 +812,46 @@ fun AudioScreen(
         )
     }
 
-    if (showDeleteSelectedConfirm) {
-        val targets = selectedAudios
-        AlertDialog(
-            onDismissRequest = { showDeleteSelectedConfirm = false },
-            title = { Text(stringResource(R.string.delete_selected_title)) },
-            text = { Text(stringResource(R.string.delete_selected_confirm, targets.size)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteSelectedConfirm = false
-                    requestDeleteAudios(targets)
-                }) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                }
+    if (deleteConfirmAudios.isNotEmpty()) {
+        val targets = deleteConfirmAudios
+        val isSingle = targets.size == 1
+        DeleteWarningDialog(
+            title = stringResource(if (isSingle) R.string.delete_file_title else R.string.delete_selected_title),
+            message = if (isSingle) {
+                stringResource(R.string.delete_file_confirm, targets.first().name)
+            } else {
+                stringResource(R.string.delete_selected_confirm, targets.size)
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteSelectedConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onConfirm = {
+                deleteConfirmAudios = emptyList()
+                requestDeleteAudios(targets)
+            },
+            onDismiss = { deleteConfirmAudios = emptyList() }
         )
     }
 
     deleteConfirmFolder?.let { folder ->
-        AlertDialog(
-            onDismissRequest = { deleteConfirmFolder = null },
-            title = { Text(stringResource(R.string.menu_delete_folder)) },
-            text = { Text(stringResource(R.string.delete_folder_confirm, folder.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val items = audioViewModel.getAudiosInFolder(folder.id)
-                    deleteConfirmFolder = null
-                    requestDeleteAudios(items)
-                }) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                }
+        DeleteWarningDialog(
+            title = stringResource(R.string.menu_delete_folder),
+            message = stringResource(R.string.delete_folder_confirm, folder.name),
+            onConfirm = {
+                val items = audioViewModel.getAudiosInFolder(folder.id)
+                deleteConfirmFolder = null
+                requestDeleteAudios(items)
             },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmFolder = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onDismiss = { deleteConfirmFolder = null }
         )
     }
 
     deleteConfirmPlaylist?.let { pl ->
-        AlertDialog(
-            onDismissRequest = { deleteConfirmPlaylist = null },
-            title = { Text(stringResource(R.string.delete_playlist_title)) },
-            text = { Text(stringResource(R.string.delete_playlist_msg, pl.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    audioViewModel.deletePlaylist(pl)
-                    deleteConfirmPlaylist = null
-                }) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                }
+        DeleteWarningDialog(
+            title = stringResource(R.string.delete_playlist_title),
+            message = stringResource(R.string.delete_playlist_msg, pl.name),
+            onConfirm = {
+                audioViewModel.deletePlaylist(pl)
+                deleteConfirmPlaylist = null
             },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmPlaylist = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onDismiss = { deleteConfirmPlaylist = null }
         )
     }
 }

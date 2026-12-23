@@ -3,6 +3,7 @@ package com.arslandaim.omegaplayer
 import com.arslandaim.omegaplayer.util.FormatUtils
 import com.arslandaim.omegaplayer.util.MediaFileOps
 import com.arslandaim.omegaplayer.util.SecurityUtils
+import com.arslandaim.omegaplayer.util.UpdateChecker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -81,5 +82,16 @@ class SecurityAndFormatUtilsTest {
         assertEquals("My_Vacation_Clips", MediaFileOps.sanitizeFolderName("  My/Vacation:Clips  "))
         assertEquals("Archive", MediaFileOps.sanitizeFolderName("..Archive.."))
         assertEquals("", MediaFileOps.sanitizeFolderName("   ...   "))
+    }
+
+    @Test
+    fun updateVersionComparison_handlesSemverAndPrefixesCorrectly() {
+        assertTrue(UpdateChecker.isNewerVersion("v2.1.0", "2.0.0"))
+        assertTrue(UpdateChecker.isNewerVersion("2.0.1", "2.0.0"))
+        assertTrue(UpdateChecker.isNewerVersion("V3.0", "2.9.9"))
+        assertFalse(UpdateChecker.isNewerVersion("v2.0.0", "2.0.0"))
+        assertFalse(UpdateChecker.isNewerVersion("2.0", "2.0.0"))
+        assertFalse(UpdateChecker.isNewerVersion("1.9.9", "2.0.0"))
+        assertFalse(UpdateChecker.isNewerVersion("invalid-tag", "2.0.0"))
     }
 }

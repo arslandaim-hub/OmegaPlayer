@@ -79,6 +79,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.arslandaim.omegaplayer.media.PlaybackConnection
 import com.arslandaim.omegaplayer.ui.common.NowPlayingBar
+import com.arslandaim.omegaplayer.ui.common.UpdateAvailableDialog
 import com.arslandaim.omegaplayer.ui.feature.library.AudioScreen
 import com.arslandaim.omegaplayer.ui.feature.library.HistoryScreen
 import com.arslandaim.omegaplayer.ui.feature.library.VideosScreen
@@ -88,6 +89,7 @@ import com.arslandaim.omegaplayer.ui.feature.player.PlayerScreen
 import com.arslandaim.omegaplayer.ui.feature.settings.SettingsScreen
 import com.arslandaim.omegaplayer.ui.navigation.Screen
 import com.arslandaim.omegaplayer.ui.theme.OmegaPlayerTheme
+import com.arslandaim.omegaplayer.util.UpdateChecker
 import com.arslandaim.omegaplayer.viewmodel.AudioViewModel
 import com.arslandaim.omegaplayer.viewmodel.LockerViewModel
 import com.arslandaim.omegaplayer.viewmodel.StorageViewModel
@@ -168,8 +170,13 @@ class MainActivity : FragmentActivity() {
             val appTheme by themeViewModel.theme.collectAsState()
             val dynamicColor by themeViewModel.dynamicColor.collectAsState()
             val playbackPrefs by themeViewModel.playbackPreferences.collectAsState()
+            val availableUpdate by themeViewModel.availableUpdate.collectAsState()
             val isPlaying by playbackConnection.isPlaying.collectAsState()
             val isInPipMode by isInPipModeState
+
+            LaunchedEffect(Unit) {
+                themeViewModel.syncAndCheckUpdatesOnLaunch(this@MainActivity)
+            }
 
             LaunchedEffect(playbackPrefs.autoPipEnabled) {
                 autoPipEnabled = playbackPrefs.autoPipEnabled
@@ -200,10 +207,14 @@ class MainActivity : FragmentActivity() {
                 ) {
                     val navController = rememberNavController()
 
-                    // Handle ACTION_VIEW and omegaplayer://nowplaying intents
+                    // Handle ACTION_VIEW, omegaplayer://nowplaying, and update notification taps
                     val externalIntent by pendingExternalIntent
                     LaunchedEffect(externalIntent) {
                         val incoming = externalIntent ?: return@LaunchedEffect
+                        if (incoming.getBooleanExtra(UpdateChecker.EXTRA_OPEN_UPDATE_DIALOG, false)) {
+                            incoming.removeExtra(UpdateChecker.EXTRA_OPEN_UPDATE_DIALOG)
+                            themeViewModel.syncAndCheckUpdatesOnLaunch(this@MainActivity, forceCheck = true)
+                        }
                         handleIncomingIntent(incoming, navController)
                         pendingExternalIntent.value = null
                     }
@@ -318,6 +329,20 @@ class MainActivity : FragmentActivity() {
                                 }
                             )
                         }
+                    }
+
+                    availableUpdate?.let { release ->
+                        UpdateAvailableDialog(
+                            currentVersion = UpdateChecker.getInstalledVersionName(this@MainActivity),
+                            latestTag = release.tagName,
+                            releaseTitle = release.title,
+                            releaseNotes = release.releaseNotes,
+                            onDownload = {
+                                themeViewModel.dismissUpdateDialog()
+                                UpdateChecker.openReleaseInBrowser(this@MainActivity, release.htmlUrl)
+                            },
+                            onDismiss = { themeViewModel.dismissUpdateDialog() }
+                        )
                     }
                 }
             }

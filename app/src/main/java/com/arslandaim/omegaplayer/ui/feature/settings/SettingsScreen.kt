@@ -6,13 +6,17 @@
 
 package com.arslandaim.omegaplayer.ui.feature.settings
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +82,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -106,10 +112,17 @@ fun SettingsScreen(
     val currentTheme by themeViewModel.theme.collectAsState()
     val dynamicColor by themeViewModel.dynamicColor.collectAsState()
     val playbackPrefs by themeViewModel.playbackPreferences.collectAsState()
+    val autoUpdateEnabled by themeViewModel.autoUpdateEnabled.collectAsState()
     val isHistoryPaused by videoViewModel.isHistoryPaused.collectAsState()
     val lockerSettings by lockerViewModel.settings.collectAsState()
     val videos by videoViewModel.videos.collectAsState()
     val storageStats by storageViewModel.storageStats.collectAsState()
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        themeViewModel.setAutoUpdateEnabled(context, true)
+    }
 
     var showChangePinDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -378,9 +391,31 @@ fun SettingsScreen(
             }
         }
 
-        // About
+        // About & Updates
         item {
             SettingsSection(title = stringResource(R.string.section_about)) {
+                SettingsSwitchRow(
+                    icon = Icons.Default.SystemUpdate,
+                    title = stringResource(R.string.auto_update_title),
+                    subtitle = stringResource(R.string.auto_update_sub),
+                    checked = autoUpdateEnabled,
+                    onCheckedChange = { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                themeViewModel.setAutoUpdateEnabled(context, true)
+                            }
+                        } else {
+                            themeViewModel.setAutoUpdateEnabled(context, enabled)
+                        }
+                    }
+                )
+                SettingsDivider()
                 SettingsActionRow(
                     icon = Icons.Default.Info,
                     title = stringResource(R.string.about_developer),

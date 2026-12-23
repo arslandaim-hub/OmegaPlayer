@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -87,6 +86,7 @@ import com.arslandaim.omegaplayer.data.Playlist
 import com.arslandaim.omegaplayer.data.VideoModel
 import com.arslandaim.omegaplayer.ui.common.AddToPlaylistSheet
 import com.arslandaim.omegaplayer.ui.common.CreatePlaylistDialog
+import com.arslandaim.omegaplayer.ui.common.DeleteWarningDialog
 import com.arslandaim.omegaplayer.ui.common.EmptyMediaState
 import com.arslandaim.omegaplayer.ui.common.MoveToFolderSheet
 import com.arslandaim.omegaplayer.ui.common.SelectionActionHeader
@@ -219,7 +219,7 @@ fun VideosScreen(
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var playlistTargetVideos by remember { mutableStateOf<List<VideoModel>>(emptyList()) }
     var moveTargetVideos by remember { mutableStateOf<List<VideoModel>>(emptyList()) }
-    var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
+    var deleteConfirmVideos by remember { mutableStateOf<List<VideoModel>>(emptyList()) }
     var deleteConfirmFolder by remember { mutableStateOf<MediaFolder?>(null) }
     var deleteConfirmPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var pendingOp by remember { mutableStateOf<PendingMediaOp?>(null) }
@@ -496,11 +496,7 @@ fun VideosScreen(
                 },
                 onDelete = {
                     if (selectedVideos.isNotEmpty()) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            requestDeleteVideos(selectedVideos)
-                        } else {
-                            showDeleteSelectedConfirm = true
-                        }
+                        deleteConfirmVideos = selectedVideos
                     }
                 },
                 onRemoveFromPlaylist = selectedPlaylist?.let { pl ->
@@ -720,7 +716,7 @@ fun VideosScreen(
                             onAddToPlaylist = { playlistTargetVideos = listOf(it) },
                             onMoveToFolder = { moveTargetVideos = listOf(it) },
                             onMoveToVault = { moveVideosToVault(listOf(it)) },
-                            onDelete = { requestDeleteVideos(listOf(it)) },
+                            onDelete = { deleteConfirmVideos = listOf(it) },
                             onRemoveFromPlaylist = { v ->
                                 audioViewModel.removeFromPlaylist(playlist.id, v.uri.toString())
                             }
@@ -753,7 +749,7 @@ fun VideosScreen(
                             onAddToPlaylist = { playlistTargetVideos = listOf(it) },
                             onMoveToFolder = { moveTargetVideos = listOf(it) },
                             onMoveToVault = { moveVideosToVault(listOf(it)) },
-                            onDelete = { requestDeleteVideos(listOf(it)) }
+                            onDelete = { deleteConfirmVideos = listOf(it) }
                         )
                     }
                 }
@@ -870,7 +866,7 @@ fun VideosScreen(
                             onAddToPlaylist = { playlistTargetVideos = listOf(it) },
                             onMoveToFolder = { moveTargetVideos = listOf(it) },
                             onMoveToVault = { moveVideosToVault(listOf(it)) },
-                            onDelete = { requestDeleteVideos(listOf(it)) }
+                            onDelete = { deleteConfirmVideos = listOf(it) }
                         )
                     }
                 }
@@ -972,68 +968,46 @@ fun VideosScreen(
         )
     }
 
-    if (showDeleteSelectedConfirm) {
-        val targets = selectedVideos
-        AlertDialog(
-            onDismissRequest = { showDeleteSelectedConfirm = false },
-            title = { Text(stringResource(R.string.delete_selected_title)) },
-            text = { Text(stringResource(R.string.delete_selected_confirm, targets.size)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteSelectedConfirm = false
-                    requestDeleteVideos(targets)
-                }) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                }
+    if (deleteConfirmVideos.isNotEmpty()) {
+        val targets = deleteConfirmVideos
+        val isSingle = targets.size == 1
+        DeleteWarningDialog(
+            title = stringResource(if (isSingle) R.string.delete_file_title else R.string.delete_selected_title),
+            message = if (isSingle) {
+                stringResource(R.string.delete_file_confirm, targets.first().name)
+            } else {
+                stringResource(R.string.delete_selected_confirm, targets.size)
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteSelectedConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onConfirm = {
+                deleteConfirmVideos = emptyList()
+                requestDeleteVideos(targets)
+            },
+            onDismiss = { deleteConfirmVideos = emptyList() }
         )
     }
 
     deleteConfirmFolder?.let { folder ->
-        AlertDialog(
-            onDismissRequest = { deleteConfirmFolder = null },
-            title = { Text(stringResource(R.string.menu_delete_folder)) },
-            text = { Text(stringResource(R.string.delete_folder_confirm, folder.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val items = videoViewModel.getVideosInFolder(folder.id)
-                    deleteConfirmFolder = null
-                    requestDeleteVideos(items)
-                }) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                }
+        DeleteWarningDialog(
+            title = stringResource(R.string.menu_delete_folder),
+            message = stringResource(R.string.delete_folder_confirm, folder.name),
+            onConfirm = {
+                val items = videoViewModel.getVideosInFolder(folder.id)
+                deleteConfirmFolder = null
+                requestDeleteVideos(items)
             },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmFolder = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onDismiss = { deleteConfirmFolder = null }
         )
     }
 
     deleteConfirmPlaylist?.let { pl ->
-        AlertDialog(
-            onDismissRequest = { deleteConfirmPlaylist = null },
-            title = { Text(stringResource(R.string.delete_playlist_title)) },
-            text = { Text(stringResource(R.string.delete_playlist_msg, pl.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    audioViewModel.deletePlaylist(pl)
-                    deleteConfirmPlaylist = null
-                }) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                }
+        DeleteWarningDialog(
+            title = stringResource(R.string.delete_playlist_title),
+            message = stringResource(R.string.delete_playlist_msg, pl.name),
+            onConfirm = {
+                audioViewModel.deletePlaylist(pl)
+                deleteConfirmPlaylist = null
             },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmPlaylist = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onDismiss = { deleteConfirmPlaylist = null }
         )
     }
 }

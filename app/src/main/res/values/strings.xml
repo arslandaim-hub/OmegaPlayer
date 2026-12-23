@@ -85,7 +85,24 @@
     <string name="folder_name_label">Folder Name</string>
     <string name="create_folder_hint">Created inside %1$s/</string>
     <string name="delete_selected_title">Delete Selected Files</string>
-    <string name="delete_selected_confirm">Delete %1$d selected file(s) permanently from your device?</string>
+    <string name="delete_selected_confirm">Delete %1$d selected file(s) permanently from your device? This action cannot be undone.</string>
+    <string name="delete_file_title">Delete File</string>
+    <string name="delete_file_confirm">Permanently delete \'%1$s\' from your device? This action cannot be undone.</string>
+    <string name="delete_history_item_title">Remove from History</string>
+    <string name="delete_history_item_confirm">Remove \'%1$s\' from your watch history? The file on your device will not be deleted.</string>
+
+    <!-- GitHub Auto-Update -->
+    <string name="auto_update_title">Auto Update</string>
+    <string name="auto_update_sub">Notify when a new GitHub release is available</string>
+    <string name="update_channel_name">App Updates</string>
+    <string name="update_channel_desc">Notifications for new OmegaPlayer GitHub releases</string>
+    <string name="update_available_title">New Update Available</string>
+    <string name="update_notification_title">OmegaPlayer %1$s Available</string>
+    <string name="update_notification_body">Tap to view release notes and download from GitHub.</string>
+    <string name="update_version_transition">v%1$s → %2$s</string>
+    <string name="update_no_notes">A new release of OmegaPlayer is available on GitHub.</string>
+    <string name="action_download">Download</string>
+    <string name="update_up_to_date">You are on the latest version</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>

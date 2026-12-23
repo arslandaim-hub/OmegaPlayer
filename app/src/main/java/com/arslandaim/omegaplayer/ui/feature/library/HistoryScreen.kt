@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.PlayCircleOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arslandaim.omegaplayer.R
 import com.arslandaim.omegaplayer.data.RecentPlayback
+import com.arslandaim.omegaplayer.ui.common.DeleteWarningDialog
 import com.arslandaim.omegaplayer.ui.common.EmptyMediaState
 import com.arslandaim.omegaplayer.ui.feature.library.components.VideoThumbnailBox
 import com.arslandaim.omegaplayer.util.FormatUtils
@@ -75,6 +75,7 @@ fun HistoryScreen(
     val history by viewModel.fullHistory.collectAsState()
     val isPaused by viewModel.isHistoryPaused.collectAsState()
     var showClearDialog by remember { mutableStateOf(false) }
+    var deleteConfirmItem by remember { mutableStateOf<RecentPlayback?>(null) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -167,7 +168,7 @@ fun HistoryScreen(
                         HistoryItemRow(
                             item = item,
                             onClick = { onMediaClick(item.uri, item.mediaType) },
-                            onDelete = { viewModel.deleteHistoryItem(item.uri) }
+                            onDelete = { deleteConfirmItem = item }
                         )
                     }
                 }
@@ -175,24 +176,29 @@ fun HistoryScreen(
         }
     }
 
-    if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text(stringResource(R.string.clear_history_title)) },
-            text = { Text(stringResource(R.string.clear_history_msg)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.clearAllHistory()
-                    showClearDialog = false
-                }) {
-                    Text(stringResource(R.string.action_clear), color = MaterialTheme.colorScheme.error)
-                }
+    deleteConfirmItem?.let { item ->
+        DeleteWarningDialog(
+            title = stringResource(R.string.delete_history_item_title),
+            message = stringResource(R.string.delete_history_item_confirm, item.name),
+            confirmLabel = stringResource(R.string.action_remove),
+            onConfirm = {
+                viewModel.deleteHistoryItem(item.uri)
+                deleteConfirmItem = null
             },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onDismiss = { deleteConfirmItem = null }
+        )
+    }
+
+    if (showClearDialog) {
+        DeleteWarningDialog(
+            title = stringResource(R.string.clear_history_title),
+            message = stringResource(R.string.clear_history_msg),
+            confirmLabel = stringResource(R.string.action_clear),
+            onConfirm = {
+                viewModel.clearAllHistory()
+                showClearDialog = false
+            },
+            onDismiss = { showClearDialog = false }
         )
     }
 }
