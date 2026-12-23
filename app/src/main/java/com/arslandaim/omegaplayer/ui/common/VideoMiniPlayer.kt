@@ -6,233 +6,188 @@
 
 package com.arslandaim.omegaplayer.ui.common
 
-import android.net.Uri
-import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import com.arslandaim.omegaplayer.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
 import coil.compose.AsyncImage
+import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
 import coil.request.videoFrameMillis
-import coil.size.Precision
+import com.arslandaim.omegaplayer.util.FormatUtils
 import kotlinx.coroutines.delay
 
 @Composable
 fun VideoMiniPlayer(
     mediaItem: MediaItem,
     isPlaying: Boolean,
-    mediaController: MediaController?,
-    onExpandClick: () -> Unit,
-    onCloseClick: () -> Unit,
-    modifier: Modifier = Modifier
+    controller: MediaController?,
+    onClick: () -> Unit,
+    onPlayPause: () -> Unit,
+    onClose: () -> Unit
 ) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
+    var progress by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(isPlaying, mediaItem) {
-        val player = mediaController ?: return@LaunchedEffect
-        while (isPlaying) {
-            position = player.currentPosition
-            duration = player.duration.coerceAtLeast(0L)
-            delay(500)
+    LaunchedEffect(controller, mediaItem, isPlaying) {
+        while (true) {
+            val ctrl = controller
+            if (ctrl != null && ctrl.duration > 0L) {
+                progress = (ctrl.currentPosition.toFloat() / ctrl.duration.toFloat()).coerceIn(0f, 1f)
+            }
+            if (!isPlaying) break
+            delay(500L)
         }
     }
 
-    val defaultTitle = stringResource(R.string.video_playback_default_title)
-    val uri = mediaItem.localConfiguration?.uri ?: Uri.EMPTY
-    val title = mediaItem.mediaMetadata.title?.toString() 
-        ?: uri.lastPathSegment 
-        ?: defaultTitle
+    val title = mediaItem.mediaMetadata.title?.toString()
+        ?: mediaItem.localConfiguration?.uri?.let { FormatUtils.resolveDisplayName(context, it) }
+        ?: "Playing Video"
+    val subtitle = mediaItem.mediaMetadata.subtitle?.toString() ?: "Tap to resume cinema view"
+    val videoUri = mediaItem.localConfiguration?.uri
 
     Surface(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .height(72.dp)
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .shadow(
-                elevation = 10.dp,
-                shape = RoundedCornerShape(20.dp)
-            )
-            .clip(RoundedCornerShape(20.dp))
-            .clickable { onExpandClick() },
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(
-            width = 0.5.dp,
-            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
-        )
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        tonalElevation = 3.dp
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Top Accent Progress Bar
-            if (duration > 0) {
-                LinearProgressIndicator(
-                    progress = { (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .height(2.5.dp),
-                    color = MaterialTheme.colorScheme.secondary,
-                    trackColor = Color.Transparent,
-                    strokeCap = StrokeCap.Round
-                )
-            }
-
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 10.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Video Frame Thumbnail
                 Box(
                     modifier = Modifier
-                        .width(64.dp)
-                        .height(48.dp)
+                        .height(42.dp)
+                        .aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.Black),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center
                 ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(uri)
-                            .videoFrameMillis(1000)
-                            .size(300)
-                            .precision(Precision.INEXACT)
-                            .build(),
+                    Icon(
+                        imageVector = Icons.Default.Movie,
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        error = rememberVectorPainter(Icons.Default.Movie),
-                        fallback = rememberVectorPainter(Icons.Default.Movie)
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
                     )
-
-                    // Video Badge Overlay
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(2.dp),
-                        shape = RoundedCornerShape(4.dp),
-                        color = Color.Black.copy(alpha = 0.7f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.video_badge),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary
-                            ),
-                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                    if (videoUri != null) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(videoUri)
+                                .decoderFactory { result, options, _ -> VideoFrameDecoder(result.source, options) }
+                                .videoFrameMillis(1000L)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
                 }
 
-                // Video Title
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 10.dp)
-                ) {
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (isPlaying) stringResource(R.string.playing_in_background) else stringResource(R.string.state_paused),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 11.sp
-                        ),
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                // Controls
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (isPlaying) mediaController?.pause() else mediaController?.play()
-                        },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
-                                shape = CircleShape
-                            )
-                    ) {
+                Surface(
+                    onClick = onPlayPause,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) stringResource(R.string.state_paused) else stringResource(R.string.now_playing),
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(2.dp))
-
-                    IconButton(
-                        onClick = onExpandClick,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Fullscreen,
-                            contentDescription = stringResource(R.string.expand_video_player),
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onCloseClick,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.close_mini_player),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
+
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close mini player",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
+
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            )
         }
     }
 }

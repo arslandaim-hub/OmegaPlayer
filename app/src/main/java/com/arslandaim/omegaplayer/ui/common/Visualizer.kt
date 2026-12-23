@@ -1,64 +1,84 @@
+/*
+ * OmegaPlayer Project Original (2026)
+ * arslandaim-hub (GitHub.com/arslandaim-hub)
+ * Licenced Under GPL-3.0+
+*/
+
 package com.arslandaim.omegaplayer.ui.common
 
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.sin
 
 @Composable
-fun WaveformVisualizer(
+fun MusicVisualizer(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
-    color: Color = Color(0xFFFF6600)
+    barColor: Color = MaterialTheme.colorScheme.primary,
+    barCount: Int = 4,
+    barWidth: Dp = 3.dp,
+    maxHeight: Dp = 18.dp
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "waveform")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 2f * Math.PI.toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
-
-    val amplitudeMultiplier by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.1f,
-        animationSpec = tween(500),
-        label = "amplitude"
-    )
-
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(60.dp)
+    Row(
+        modifier = modifier.height(maxHeight),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.Bottom
     ) {
-        val width = size.width
-        val height = size.height
-        val centerY = height / 2
-        val barCount = 40
-        val barWidth = width / barCount
-
-        for (i in 0 until barCount) {
-            val x = i * barWidth + barWidth / 2
-            // Calculate a wave-like height
-            val variation = sin(phase + i * 0.5f) * 0.4f + 0.6f
-            val barHeight = (height * 0.8f * variation * amplitudeMultiplier).coerceAtLeast(4.dp.toPx())
-            
-            drawLine(
-                color = color.copy(alpha = 0.8f),
-                start = Offset(x, centerY - barHeight / 2),
-                end = Offset(x, centerY + barHeight / 2),
-                strokeWidth = barWidth * 0.6f,
-                cap = StrokeCap.Round
-            )
+        if (isPlaying) {
+            val infiniteTransition = rememberInfiniteTransition(label = "visualizer")
+            val durations = listOf(420, 580, 360, 510, 460)
+            repeat(barCount) { index ->
+                val heightFraction by infiniteTransition.animateFloat(
+                    initialValue = 0.22f,
+                    targetValue = 1.0f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(
+                            durationMillis = durations[index % durations.size],
+                            easing = FastOutSlowInEasing
+                        ),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "bar_$index"
+                )
+                Box(
+                    modifier = Modifier
+                        .width(barWidth)
+                        .fillMaxHeight(heightFraction)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(barColor)
+                )
+            }
+        } else {
+            val staticFractions = listOf(0.35f, 0.55f, 0.25f, 0.45f, 0.30f)
+            repeat(barCount) { index ->
+                Box(
+                    modifier = Modifier
+                        .width(barWidth)
+                        .fillMaxHeight(staticFractions[index % staticFractions.size])
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(barColor.copy(alpha = 0.5f))
+                )
+            }
         }
     }
 }

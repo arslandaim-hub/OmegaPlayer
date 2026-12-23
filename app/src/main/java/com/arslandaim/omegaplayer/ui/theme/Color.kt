@@ -8,44 +8,60 @@ package com.arslandaim.omegaplayer.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// OmegaPlayer Brand Colors
-val OmegaOrange = Color(0xFFFF5500)
-val OmegaBlue = Color(0xFF38BDF8)
-val OmegaBlack = Color(0xFF09090B)
-val OmegaDarkGrey = Color(0xFF18181B)
+// --- Obsidian Cinema Dark Palette ---
+val DarkBackground = Color(0xFF0B0C10)
+val DarkSurface = Color(0xFF13151C)
+val DarkSurfaceContainer = Color(0xFF181B24)
+val DarkSurfaceVariant = Color(0xFF1E222E)
+val DarkSurfaceHighest = Color(0xFF262B3A)
 
-// Dark Theme Palette
-val PrimaryDark = OmegaOrange
-val OnPrimaryDark = Color.Black
-val PrimaryContainerDark = Color(0xFF421500)
-val OnPrimaryContainerDark = Color(0xFFFFDBCF)
+val CinemaOrange = Color(0xFFFF5E1A)
+val CinemaOrangeContainer = Color(0xFF3E1807)
+val CinemaOnOrangeContainer = Color(0xFFFFB596)
 
-val SecondaryDark = OmegaBlue
-val OnSecondaryDark = Color.Black
-val SecondaryContainerDark = Color(0xFF02364D)
-val OnSecondaryContainerDark = Color(0xFFBAE6FD)
+val CinemaCyan = Color(0xFF38BDF8)
+val CinemaCyanContainer = Color(0xFF0D2E3F)
+val CinemaOnCyanContainer = Color(0xFFB8E8FF)
 
-val SurfaceDark = OmegaBlack
-val OnSurfaceDark = Color(0xFFF4F4F5)
-val SurfaceVariantDark = Color(0xFF27272A)
-val OnSurfaceVariantDark = Color(0xFFA1A1AA)
+val CinemaGold = Color(0xFFF59E0B)
+val CinemaGoldContainer = Color(0xFF362404)
 
-// Light Theme Palette
-val PrimaryLight = OmegaOrange
-val OnPrimaryLight = Color.White
-val PrimaryContainerLight = Color(0xFFFFDBCF)
-val OnPrimaryContainerLight = Color(0xFF330B00)
+val DarkOnBackground = Color(0xFFF3F4F6)
+val DarkOnSurface = Color(0xFFF3F4F6)
+val DarkOnSurfaceVariant = Color(0xFF9CA3AF)
+val DarkOutline = Color(0xFF374151)
+val DarkOutlineVariant = Color(0xFF242834)
+val DarkError = Color(0xFFF87171)
+val DarkErrorContainer = Color(0xFF451212)
 
-val SecondaryLight = Color(0xFF006685)
-val OnSecondaryLight = Color.White
-val SecondaryContainerLight = Color(0xFFBFE9FF)
-val OnSecondaryContainerLight = Color(0xFF001F2A)
+// --- Crisp Daylight Palette ---
+val LightBackground = Color(0xFFF6F7FB)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceContainer = Color(0xFFF1F3F8)
+val LightSurfaceVariant = Color(0xFFE7EAF2)
+val LightSurfaceHighest = Color(0xFFDCE0EC)
 
-val SurfaceLight = Color(0xFFFFFBFE)
-val OnSurfaceLight = Color(0xFF1C1B1F)
-val SurfaceVariantLight = Color(0xFFE7E0EC)
-val OnSurfaceVariantLight = Color(0xFF49454F)
+val LightCinemaOrange = Color(0xFFE04808)
+val LightCinemaOrangeContainer = Color(0xFFFFE5D9)
+val LightCinemaOnOrangeContainer = Color(0xFF431200)
 
-// Functional Colors
-val Error = Color(0xFFBA1A1A)
-val OnError = Color.White
+val LightCinemaCyan = Color(0xFF0284C7)
+val LightCinemaCyanContainer = Color(0xFFE0F2FE)
+val LightCinemaOnCyanContainer = Color(0xFF082F49)
+
+val LightCinemaGold = Color(0xFFD97706)
+val LightCinemaGoldContainer = Color(0xFFFEF3C7)
+
+val LightOnBackground = Color(0xFF111827)
+val LightOnSurface = Color(0xFF111827)
+val LightOnSurfaceVariant = Color(0xFF525B6B)
+val LightOutline = Color(0xFFCBD2DF)
+val LightOutlineVariant = Color(0xFFE2E6F0)
+val LightError = Color(0xFFDC2626)
+val LightErrorContainer = Color(0xFFFEE2E2)
+
+// Semantic tokens used across players & badges
+val PlayerScrimTop = Color(0xCC000000)
+val PlayerScrimBottom = Color(0xE6000000)
+val BadgeScrim = Color(0xB3000000)
+val CinemaSuccess = Color(0xFF22C55E)

@@ -1,3 +1,9 @@
+/*
+ * OmegaPlayer Project Original (2026)
+ * arslandaim-hub (GitHub.com/arslandaim-hub)
+ * Licenced Under GPL-3.0+
+*/
+
 package com.arslandaim.omegaplayer.data.repository
 
 import com.arslandaim.omegaplayer.data.LockerDao
@@ -16,16 +22,21 @@ class PlaybackRepositoryImpl @Inject constructor(
     override fun getPlaylists(): Flow<List<Playlist>> = lockerDao.getAllPlaylistsFlow()
 
     override suspend fun createPlaylist(name: String) {
-        lockerDao.insertPlaylist(Playlist(name = name))
+        val trimmed = name.trim()
+        if (trimmed.isNotEmpty()) {
+            lockerDao.insertPlaylist(Playlist(name = trimmed))
+        }
     }
 
     override suspend fun deletePlaylist(playlist: Playlist) {
         lockerDao.deletePlaylist(playlist)
     }
 
-    override fun getPlaylistItems(playlistId: Int): Flow<List<PlaylistItem>> {
-        return lockerDao.getPlaylistItemsFlow(playlistId)
-    }
+    override fun getPlaylistItems(playlistId: Int): Flow<List<PlaylistItem>> =
+        lockerDao.getPlaylistItemsFlow(playlistId)
+
+    override fun getPlaylistItemCount(playlistId: Int): Flow<Int> =
+        lockerDao.getPlaylistItemCountFlow(playlistId)
 
     override suspend fun addToPlaylist(playlistId: Int, uri: String, type: String) {
         lockerDao.insertPlaylistItem(PlaylistItem(playlistId = playlistId, mediaUri = uri, mediaType = type))
@@ -39,8 +50,15 @@ class PlaybackRepositoryImpl @Inject constructor(
 
     override fun getAllRecentPlayback(): Flow<List<RecentPlayback>> = lockerDao.getAllRecentPlaybackFlow()
 
+    override suspend fun getRecentPlayback(uri: String): RecentPlayback? =
+        lockerDao.getRecentPlayback(uri)
+
     override suspend fun saveRecentPlayback(recent: RecentPlayback) {
         lockerDao.insertRecentPlayback(recent)
+    }
+
+    override suspend fun deleteRecentPlayback(uri: String) {
+        lockerDao.deleteRecentPlayback(uri)
     }
 
     override suspend fun clearAllRecentPlayback() {

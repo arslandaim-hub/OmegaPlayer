@@ -6,19 +6,26 @@
 
 package com.arslandaim.omegaplayer.ui.navigation
 
+import android.net.Uri
+
 sealed class Screen(val route: String) {
-    object Main : Screen("main?tab={tab}") {
-        fun createRoute(tab: String?) = if (tab != null) "main?tab=$tab" else "main"
+    data object Main : Screen("main?tab={tab}") {
+        fun createRoute(tab: String? = null) = if (tab != null) "main?tab=$tab" else "main"
     }
-    object Home : Screen("home")
-    object Player : Screen("player/{videoUri}?from={from}") {
-        fun createRoute(videoUri: String, from: String? = null) = 
-            "player/$videoUri" + (if (from != null) "?from=$from" else "")
+
+    data object Player : Screen("player/{videoUri}?from={from}") {
+        fun createRoute(rawVideoUri: String, from: String? = null): String {
+            val encoded = Uri.encode(rawVideoUri)
+            return "player/$encoded" + (if (from != null) "?from=${Uri.encode(from)}" else "")
+        }
     }
-    object AudioPlayer : Screen("audio_player/{audioUri}") {
-        fun createRoute(audioUri: String) = "audio_player/$audioUri"
+
+    data object AudioPlayer : Screen("audio_player/{audioUri}") {
+        fun createRoute(rawAudioUri: String): String {
+            val encoded = Uri.encode(rawAudioUri)
+            return "audio_player/$encoded"
+        }
     }
-    object History : Screen("history")
-    object Locker : Screen("locker")
-    object Settings : Screen("settings")
+
+    data object History : Screen("history")
 }

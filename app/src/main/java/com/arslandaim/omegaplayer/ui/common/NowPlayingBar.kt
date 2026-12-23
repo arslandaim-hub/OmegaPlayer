@@ -6,76 +6,61 @@
 
 package com.arslandaim.omegaplayer.ui.common
 
-import androidx.compose.animation.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.MediaItem
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.arslandaim.omegaplayer.media.PlaybackConnection
 
 @Composable
 fun NowPlayingBar(
     playbackConnection: PlaybackConnection,
     onAudioClick: (String) -> Unit,
-    onVideoClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    onVideoClick: (String) -> Unit
 ) {
-    val currentMediaItem by playbackConnection.currentMediaItem.collectAsStateWithLifecycle()
-    val isPlaying by playbackConnection.isPlaying.collectAsStateWithLifecycle()
-    val mediaController by playbackConnection.mediaController.collectAsStateWithLifecycle()
+    val currentMediaItem by playbackConnection.currentMediaItem.collectAsState()
+    val isPlaying by playbackConnection.isPlaying.collectAsState()
+    val controller by playbackConnection.mediaController.collectAsState()
 
-    val isVideo = remember(currentMediaItem) {
-        isVideoMediaItem(currentMediaItem)
-    }
+    val item = currentMediaItem
+    val isVideo = playbackConnection.isVideoItem(item)
 
     AnimatedVisibility(
-        visible = currentMediaItem != null,
-        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
-        modifier = modifier
+        visible = item != null,
+        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
     ) {
-        val item = currentMediaItem ?: return@AnimatedVisibility
-        val uriString = item.localConfiguration?.uri?.toString() ?: ""
+        val activeItem = item ?: return@AnimatedVisibility
+        val uriString = activeItem.localConfiguration?.uri?.toString().orEmpty()
+        if (uriString.isEmpty()) return@AnimatedVisibility
 
         if (isVideo) {
             VideoMiniPlayer(
-                mediaItem = item,
+                mediaItem = activeItem,
                 isPlaying = isPlaying,
-                mediaController = mediaController,
-                onExpandClick = {
-                    if (uriString.isNotEmpty()) {
-                        onVideoClick(uriString)
-                    }
+                controller = controller,
+                onClick = { onVideoClick(uriString) },
+                onPlayPause = {
+                    if (isPlaying) playbackConnection.pause() else playbackConnection.play()
                 },
-                onCloseClick = {
-                    mediaController?.stop()
-                    mediaController?.clearMediaItems()
-                }
+                onClose = { playbackConnection.stopAndClear() }
             )
         } else {
             AudioMiniPlayer(
-                mediaItem = item,
+                mediaItem = activeItem,
                 isPlaying = isPlaying,
-                mediaController = mediaController,
-                onBarClick = {
-                    if (uriString.isNotEmpty()) {
-                        onAudioClick(uriString)
-                    }
+                controller = controller,
+                onClick = { onAudioClick(uriString) },
+                onPlayPause = {
+                    if (isPlaying) playbackConnection.pause() else playbackConnection.play()
                 },
-                onCloseClick = {
-                    mediaController?.stop()
-                    mediaController?.clearMediaItems()
-                }
+                onNext = { controller?.seekToNextMediaItem() },
+                onClose = { playbackConnection.stopAndClear() }
             )
         }
     }
-}
-
-private fun isVideoMediaItem(mediaItem: MediaItem?): Boolean {
-    if (mediaItem == null) return false
-    val uriStr = mediaItem.localConfiguration?.uri?.toString()?.lowercase() ?: ""
-    val mimeType = mediaItem.localConfiguration?.mimeType?.lowercase() ?: ""
-    if (mimeType.startsWith("video/")) return true
-    val videoExtensions = listOf(".mp4", ".mkv", ".webm", ".avi", ".mov", ".3gp", ".m4v", ".flv", ".ts")
-    return videoExtensions.any { uriStr.contains(it) }
 }

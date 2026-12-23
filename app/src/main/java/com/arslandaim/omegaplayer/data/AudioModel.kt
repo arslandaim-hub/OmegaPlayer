@@ -19,5 +19,9 @@ data class AudioModel(
     val album: String,
     val duration: Long,
     val size: Long,
-    val path: String
+    val path: String,
+    val dateAdded: Long = 0L,
+    val mimeType: String = "audio/*",
+    val bucketId: String = "",
+    val folderName: String = "Internal"
 )

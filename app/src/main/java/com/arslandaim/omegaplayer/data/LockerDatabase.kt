@@ -9,6 +9,8 @@ package com.arslandaim.omegaplayer.data
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Immutable
@@ -20,7 +22,8 @@ data class LockedVideo(
     val name: String,
     val duration: Long,
     val originFolderName: String? = null,
-    val isAudio: Boolean = false
+    val isAudio: Boolean = false,
+    val mimeType: String? = null
 )
 
 @Entity(tableName = "locker_settings")
@@ -51,7 +54,10 @@ data class Playlist(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("playlistId")]
+    indices = [
+        Index("playlistId"),
+        Index(value = ["playlistId", "mediaUri"], unique = true)
+    ]
 )
 data class PlaylistItem(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
@@ -75,7 +81,10 @@ data class RecentPlayback(
 
 @Dao
 interface LockerDao {
-    @Query("SELECT * FROM locked_videos")
+    @Query("SELECT * FROM locked_videos ORDER BY id DESC")
+    fun getAllLockedVideosFlow(): Flow<List<LockedVideo>>
+
+    @Query("SELECT * FROM locked_videos ORDER BY id DESC")
     suspend fun getAllLockedVideos(): List<LockedVideo>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -106,7 +115,10 @@ interface LockerDao {
     @Query("SELECT * FROM playlist_items WHERE playlistId = :playlistId ORDER BY addedAt ASC")
     fun getPlaylistItemsFlow(playlistId: Int): Flow<List<PlaylistItem>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Query("SELECT COUNT(*) FROM playlist_items WHERE playlistId = :playlistId")
+    fun getPlaylistItemCountFlow(playlistId: Int): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPlaylistItem(item: PlaylistItem)
 
     @Query("DELETE FROM playlist_items WHERE playlistId = :playlistId AND mediaUri = :mediaUri")
@@ -132,13 +144,41 @@ interface LockerDao {
     suspend fun clearAllRecentPlayback()
 }
 
-@Database(entities = [LockedVideo::class, LockerSettings::class, Playlist::class, PlaylistItem::class, RecentPlayback::class], version = 7)
+@Database(
+    entities = [
+        LockedVideo::class,
+        LockerSettings::class,
+        Playlist::class,
+        PlaylistItem::class,
+        RecentPlayback::class
+    ],
+    version = 8,
+    exportSchema = false
+)
 abstract class LockerDatabase : RoomDatabase() {
     abstract fun lockerDao(): LockerDao
 
     companion object {
         @Volatile
         private var INSTANCE: LockerDatabase? = null
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE locked_videos ADD COLUMN mimeType TEXT DEFAULT NULL")
+                // Deduplicate existing playlist_items before adding unique index
+                db.execSQL(
+                    """
+                    DELETE FROM playlist_items
+                    WHERE id NOT IN (
+                        SELECT MIN(id) FROM playlist_items GROUP BY playlistId, mediaUri
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_playlist_items_playlistId_mediaUri ON playlist_items (playlistId, mediaUri)"
+                )
+            }
+        }
 
         fun getDatabase(context: Context): LockerDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -147,7 +187,7 @@ abstract class LockerDatabase : RoomDatabase() {
                     LockerDatabase::class.java,
                     "locker_database"
                 )
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_7_8)
                     .build()
                 INSTANCE = instance
                 instance

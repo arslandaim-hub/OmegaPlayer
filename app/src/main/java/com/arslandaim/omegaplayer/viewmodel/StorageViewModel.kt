@@ -10,10 +10,10 @@ import android.app.Application
 import android.os.Environment
 import android.os.StatFs
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.arslandaim.omegaplayer.data.AudioModel
 import com.arslandaim.omegaplayer.data.VideoModel
+import com.arslandaim.omegaplayer.util.FormatUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,10 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import javax.inject.Inject
-import kotlin.math.log10
-import kotlin.math.pow
 
 data class StorageStats(
     val totalBytes: Long = 0L,
@@ -33,12 +30,7 @@ data class StorageStats(
     val audioBytes: Long = 0L,
     val otherBytes: Long = 0L,
 ) {
-    fun formatSize(bytes: Long): String {
-        if (bytes <= 0) return "0 B"
-        val units = arrayOf("B", "KB", "MB", "GB", "TB")
-        val digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt()
-        return String.format(Locale.getDefault(), "%.1f %s", bytes / 1024.0.pow(digitGroups.toDouble()), units[digitGroups])
-    }
+    fun formatSize(bytes: Long): String = FormatUtils.formatFileSize(bytes)
 }
 
 @HiltViewModel
@@ -55,16 +47,12 @@ class StorageViewModel @Inject constructor(
                 val path = Environment.getDataDirectory()
                 val stat = StatFs(path.path)
                 val blockSize = stat.blockSizeLong
-                val totalBlocks = stat.blockCountLong
-                val availableBlocks = stat.availableBlocksLong
+                val total = stat.blockCountLong * blockSize
+                val free = stat.availableBlocksLong * blockSize
 
-                val total = totalBlocks * blockSize
-                val free = availableBlocks * blockSize
-                
-                val videoSize = videos.sumOf { it.size }
-                val audioSize = audios.sumOf { it.size }
-                
-                val used = total - free
+                val videoSize = videos.sumOf { it.size.coerceAtLeast(0L) }
+                val audioSize = audios.sumOf { it.size.coerceAtLeast(0L) }
+                val used = (total - free).coerceAtLeast(0L)
                 val other = (used - videoSize - audioSize).coerceAtLeast(0L)
 
                 StorageStats(

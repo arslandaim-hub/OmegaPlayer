@@ -6,16 +6,33 @@
 
 package com.arslandaim.omegaplayer.ui.feature.locker
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,681 +41,913 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arslandaim.omegaplayer.R
-import coil.compose.AsyncImage
-import coil.decode.VideoFrameDecoder
-import coil.request.ImageRequest
-import coil.request.videoFrameMillis
-import com.arslandaim.omegaplayer.data.LockerDatabase
-import com.arslandaim.omegaplayer.data.LockerSettings
-import com.arslandaim.omegaplayer.util.SecurityUtils
-import com.arslandaim.omegaplayer.ui.feature.library.components.formatDuration
-import com.arslandaim.omegaplayer.ui.feature.settings.authenticateBiometric
-import com.arslandaim.omegaplayer.ui.common.ModernLoadingDialog
+import com.arslandaim.omegaplayer.data.LockedVideo
+import com.arslandaim.omegaplayer.ui.common.EmptyMediaState
+import com.arslandaim.omegaplayer.ui.feature.library.components.VideoThumbnailBox
+import com.arslandaim.omegaplayer.util.FormatUtils
+import com.arslandaim.omegaplayer.util.findActivity
 import com.arslandaim.omegaplayer.viewmodel.LockerViewModel
 import com.arslandaim.omegaplayer.viewmodel.PinState
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.roundToInt
+
+private val SECURITY_QUESTIONS = listOf(
+    "What was the name of your first pet?",
+    "In what city were you born?",
+    "What is your favorite movie?",
+    "What was the name of your first school?"
+)
 
 @Composable
 fun LockerScreen(
     viewModel: LockerViewModel,
-    onBack: () -> Unit, 
     onVideoClick: (String) -> Unit,
-    bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
-    isFocused: Boolean = true
+    onAudioClick: (String) -> Unit,
+    bottomPadding: Dp,
+    isFocused: Boolean
 ) {
-    val expandedFolder by viewModel.expandedFolder.collectAsStateWithLifecycle()
-    
-    // Unified robust back handling for Locker
-    BackHandler(enabled = isFocused) {
-        if (expandedFolder != null) {
-            viewModel.setExpandedFolder(null)
-        } else {
-            onBack()
+    val pinState by viewModel.pinState.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val lockedItems by viewModel.lockedVideos.collectAsState()
+    val expandedFolder by viewModel.expandedFolder.collectAsState()
+
+    LaunchedEffect(isFocused) {
+        if (isFocused) {
+            viewModel.checkLockerStatus()
         }
     }
-    
-    val context = LocalContext.current
-    val pinState by viewModel.pinState.collectAsStateWithLifecycle()
-    val lockedVideos by viewModel.lockedVideos.collectAsStateWithLifecycle()
-    
+
+    BackHandler(enabled = isFocused && pinState is PinState.Unlocked && expandedFolder != null) {
+        viewModel.setExpandedFolder(null)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .statusBarsPadding()
     ) {
-        Crossfade(targetState = pinState, label = "locker_fade") { state ->
-            when (state) {
-                PinState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+        when (pinState) {
+            PinState.Loading -> {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            }
+            PinState.NotSet -> {
+                VaultSetupView(
+                    bottomPadding = bottomPadding,
+                    onComplete = { pin, question, answer ->
+                        viewModel.setupLocker(pin, question, answer)
                     }
-                }
-                PinState.NotSet -> {
-                    LockerSetupScreen(viewModel, bottomPadding)
-                }
-                PinState.Required -> {
-                    LockerAuthScreen(viewModel, onBack, bottomPadding)
-                }
-                PinState.Unlocked -> {
-                    LockedVideosList(
-                        viewModel = viewModel,
-                        videos = lockedVideos,
-                        onBack = onBack,
-                        onVideoClick = onVideoClick,
-                        onUnlock = { video ->
-                            // Video unlocking logic
-                        },
-                        onRefresh = { viewModel.fetchLockedVideos() },
-                        bottomPadding = bottomPadding
-                    )
-                }
+                )
+            }
+            PinState.Required -> {
+                VaultUnlockView(
+                    viewModel = viewModel,
+                    biometricEnabled = settings?.isBiometricEnabled == true,
+                    securityQuestion = settings?.securityQuestion.orEmpty(),
+                    isFocused = isFocused,
+                    bottomPadding = bottomPadding
+                )
+            }
+            PinState.Unlocked -> {
+                VaultContentView(
+                    viewModel = viewModel,
+                    lockedItems = lockedItems,
+                    expandedFolder = expandedFolder,
+                    bottomPadding = bottomPadding,
+                    onVideoClick = onVideoClick,
+                    onAudioClick = onAudioClick
+                )
             }
         }
     }
 }
 
 @Composable
-fun LockerAuthScreen(
-    viewModel: LockerViewModel, 
-    onBack: () -> Unit,
-    bottomPadding: androidx.compose.ui.unit.Dp = 0.dp
+private fun VaultSetupView(
+    bottomPadding: Dp,
+    onComplete: (pin: String, question: String, answer: String) -> Unit
 ) {
-    BackHandler(onBack = onBack)
-    
-    val context = LocalContext.current
-    val activity = context as? FragmentActivity
-    val scope = rememberCoroutineScope()
-    var pinInput by remember { mutableStateOf("") }
-    val scrollState = rememberScrollState()
-    
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var selectedQuestion by remember { mutableStateOf(SECURITY_QUESTIONS.first()) }
+    var questionMenuOpen by remember { mutableStateOf(false) }
+    var answer by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(scrollState)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
-            .padding(top = 24.dp, bottom = 24.dp + bottomPadding),
+            .padding(top = 24.dp, bottom = bottomPadding + 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-//        Icon(
-//            Icons.Default.Lock,
-//            contentDescription = null,
-//            tint = Color(0xFFFF6600),
-//            modifier = Modifier.size(64.dp)
-//        )
-//        Spacer(modifier = Modifier.height(24.dp))
+        Surface(
+            modifier = Modifier.size(68.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.primaryContainer
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        }
+
         Text(
-            stringResource(R.string.locker_title),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold
+            text = stringResource(R.string.setup_pin_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
         )
         Text(
-            stringResource(R.string.enter_pin_sub),
+            text = stringResource(R.string.setup_pin_sub),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-        
-        Spacer(modifier = Modifier.height(15.dp))
-        
-        // PIN Dots
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(16.dp)
-        ) {
-            repeat(4) { index ->
-                val filled = index < pinInput.length
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (filled) MaterialTheme.colorScheme.primary 
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        OutlinedTextField(
+            value = pin,
+            onValueChange = { input ->
+                val digits = input.filter { it.isDigit() }.take(4)
+                pin = digits
+                errorText = null
+            },
+            label = { Text(stringResource(R.string.pin_label)) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        OutlinedTextField(
+            value = confirmPin,
+            onValueChange = { input ->
+                confirmPin = input.filter { it.isDigit() }.take(4)
+                errorText = null
+            },
+            label = { Text(stringResource(R.string.confirm_pin)) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            singleLine = true,
+            isError = confirmPin.length == 4 && confirmPin != pin,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { questionMenuOpen = true },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = selectedQuestion,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
             }
-        }
-        
-        Spacer(modifier = Modifier.height(32.dp))
-        
-        // Number Pad
-        Column(
-            modifier = Modifier.fillMaxWidth(0.8f),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            val buttons = listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9"),
-                listOf("Back", "0", "OK")
-            )
-            
-            buttons.forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    row.forEach { label ->
-                        NumButton(
-                            label = label,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                when (label) {
-                                    "Back" -> if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1)
-                                    "OK" -> {
-                                        scope.launch {
-                                            val settings = viewModel.getSettings()
-                                            val hashedInput = SecurityUtils.hashString(pinInput)
-                                            if (settings?.pin == hashedInput) {
-                                                viewModel.unlock(true)
-                                            } else {
-                                                Toast.makeText(context, "Incorrect PIN", Toast.LENGTH_SHORT).show()
-                                                pinInput = ""
-                                            }
-                                        }
-                                    }
-                                    else -> if (pinInput.length < 4) {
-                                        pinInput += label
-                                        if (pinInput.length == 4) {
-                                            // Auto verify
-                                            scope.launch {
-                                                val settings = viewModel.getSettings()
-                                                val hashedInput = SecurityUtils.hashString(pinInput)
-                                                if (settings?.pin == hashedInput) {
-                                                    viewModel.unlock(true)
-                                                } else {
-                                                    Toast.makeText(context, "Incorrect PIN", Toast.LENGTH_SHORT).show()
-                                                    pinInput = ""
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(32.dp))
-        
-        // Fingerprint Button instead of Cancel
-        FilledTonalIconButton(
-            onClick = {
-                scope.launch {
-                    val settings = viewModel.getSettings()
-                    if (settings?.isBiometricEnabled == true && activity != null) {
-                        authenticateBiometric(activity, {
-                            viewModel.unlock(true)
-                        }, { errorCode, error ->
-                            if (errorCode != BiometricPrompt.ERROR_USER_CANCELED && 
-                                errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
-                                Toast.makeText(context, "Authentication failed: $error", Toast.LENGTH_SHORT).show()
-                            }
-                        })
-                    } else {
-                        Toast.makeText(context, "Biometric unlock not enabled in Settings", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            },
-            modifier = Modifier.size(64.dp),
-            shape = CircleShape
-        ) {
-            Icon(
-                Icons.Default.Fingerprint,
-                contentDescription = "Fingerprint Unlock",
-                modifier = Modifier.size(32.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun NumButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val isAction = label == "Back" || label == "OK"
-    Surface(
-        onClick = onClick,
-        modifier = modifier.aspectRatio(1f),
-        shape = CircleShape,
-        color = if (isAction) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) 
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            when (label) {
-                "Back" -> {
-                    Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = null)
-                }
-                "OK" -> {
-                    Icon(Icons.Default.Check, contentDescription = null)
-                }
-                else -> {
-                    Text(
-                        label, 
-                        fontSize = 24.sp, 
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+            DropdownMenu(
+                expanded = questionMenuOpen,
+                onDismissRequest = { questionMenuOpen = false }
+            ) {
+                SECURITY_QUESTIONS.forEach { q ->
+                    DropdownMenuItem(
+                        text = { Text(q) },
+                        onClick = {
+                            selectedQuestion = q
+                            questionMenuOpen = false
+                        }
                     )
                 }
             }
         }
+
+        OutlinedTextField(
+            value = answer,
+            onValueChange = {
+                answer = it
+                errorText = null
+            },
+            label = { Text(stringResource(R.string.your_answer_label)) },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        errorText?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Button(
+            onClick = {
+                when {
+                    pin.length != 4 -> errorText = "PIN must be 4 digits"
+                    pin != confirmPin -> errorText = "PINs do not match"
+                    answer.isBlank() -> errorText = "Please enter a recovery answer"
+                    else -> onComplete(pin, selectedQuestion, answer)
+                }
+            },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+        ) {
+            Text(
+                text = "Create Private Vault",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LockerSetupScreen(
+private fun VaultUnlockView(
     viewModel: LockerViewModel,
-    bottomPadding: androidx.compose.ui.unit.Dp = 0.dp
+    biometricEnabled: Boolean,
+    securityQuestion: String,
+    isFocused: Boolean,
+    bottomPadding: Dp
 ) {
-    var pin by remember { mutableStateOf("") }
-    var question by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val scrollState = rememberScrollState()
+
+    var enteredPin by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf(false) }
+    var showForgotDialog by remember { mutableStateOf(false) }
+    val shakeOffset = remember { Animatable(0f) }
+
+    val canUseBiometric = remember(context, biometricEnabled) {
+        if (!biometricEnabled) false
+        else BiometricManager.from(context).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    val lockerTitleStr = stringResource(R.string.locker_title)
+    val useFingerprintStr = stringResource(R.string.use_fingerprint)
+    val cancelStr = stringResource(R.string.action_cancel)
+
+    fun launchBiometricPrompt() {
+        val activity = context.findActivity() as? FragmentActivity ?: return
+        val executor = ContextCompat.getMainExecutor(context)
+        val prompt = BiometricPrompt(
+            activity,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    viewModel.unlockWithBiometric()
+                }
+            }
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(lockerTitleStr)
+            .setSubtitle(useFingerprintStr)
+            .setNegativeButtonText(cancelStr)
+            .build()
+        prompt.authenticate(info)
+    }
+
+    LaunchedEffect(isFocused, canUseBiometric) {
+        if (isFocused && canUseBiometric) {
+            launchBiometricPrompt()
+        }
+    }
+
+    fun onDigitPressed(digit: String) {
+        if (enteredPin.length >= 4) return
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        pinError = false
+        val next = enteredPin + digit
+        enteredPin = next
+        if (next.length == 4) {
+            scope.launch {
+                val ok = viewModel.verifyPin(next)
+                if (!ok) {
+                    pinError = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    for (dx in listOf(-18f, 18f, -12f, 12f, 0f)) {
+                        shakeOffset.animateTo(dx, animationSpec = tween(45))
+                    }
+                    enteredPin = ""
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(scrollState)
             .padding(horizontal = 24.dp)
-            .padding(top = 24.dp, bottom = 24.dp + bottomPadding)
-            .statusBarsPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(top = 28.dp, bottom = bottomPadding + 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = stringResource(R.string.setup_pin_title),
-            style = MaterialTheme.typography.headlineLarge.copy(
-                fontWeight = FontWeight.ExtraBold,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.error,
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.secondary
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(
+                modifier = Modifier.size(60.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
                     )
-                )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.enter_pin_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
             )
-        )
-        Text(
-            stringResource(R.string.setup_pin_sub),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        
-        Spacer(modifier = Modifier.height(48.dp))
-        
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { if (it.length <= 4) pin = it },
-                    label = { Text(stringResource(R.string.pin_label)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                
-                OutlinedTextField(
-                    value = question,
-                    onValueChange = { question = it },
-                    label = { Text(stringResource(R.string.security_question_title)) },
-                    placeholder = { Text(stringResource(R.string.security_question_sub)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                
-                OutlinedTextField(
-                    value = answer,
-                    onValueChange = { answer = it },
-                    label = { Text(stringResource(R.string.your_answer_label)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (pinError) "Incorrect PIN. Try again." else stringResource(R.string.enter_pin_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (pinError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // 4 PIN Dots
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) }
+            ) {
+                repeat(4) { idx ->
+                    val filled = idx < enteredPin.length
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    pinError -> MaterialTheme.colorScheme.error
+                                    filled -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                }
+                            )
+                    )
+                }
             }
         }
-        
-        Spacer(modifier = Modifier.weight(1f))
 
-        Button(
-            onClick = {
-                if (pin.length == 4 && question.isNotBlank() && answer.isNotBlank()) {
-                    viewModel.saveSettings(LockerSettings(pin = pin, securityQuestion = question, securityAnswer = answer))
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+        // Numeric Keypad
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(stringResource(R.string.setup_pin_title), fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun LockedVideosList(
-    viewModel: LockerViewModel,
-    videos: List<com.arslandaim.omegaplayer.data.LockedVideo>,
-    onBack: () -> Unit,
-    onVideoClick: (String) -> Unit,
-    onUnlock: (com.arslandaim.omegaplayer.data.LockedVideo) -> Unit,
-    onRefresh: () -> Unit,
-    bottomPadding: androidx.compose.ui.unit.Dp = 0.dp
-) {
-    val expandedFolder by viewModel.expandedFolder.collectAsStateWithLifecycle()
-
-    // Robust Back Handling: Prioritize closing expanded folder over exiting locker
-    // MOVED TO LockerScreen
-
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val dao = remember { LockerDatabase.getDatabase(context).lockerDao() }
-    var isProcessing by remember { mutableStateOf(false) }
-    
-    // Group videos by folder origin
-    val groupedVideos = remember(videos) {
-        videos.groupBy { it.originFolderName }
-    }
-    
-    if (isProcessing) {
-        ModernLoadingDialog()
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (expandedFolder != null) {
-                            IconButton(onClick = { viewModel.setExpandedFolder(null) }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                            }
-                        }
-                        Text(
-                            if (expandedFolder != null) expandedFolder!! else "Private Vault", 
-                            fontSize = 24.sp, 
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                    Icons.Default.ReplayCircleFilled, contentDescription = "Refresh", tint = MaterialTheme.colorScheme.secondary
-                )
-                    }
-                }
+            val rows = listOf(
+                listOf("1", "2", "3"),
+                listOf("4", "5", "6"),
+                listOf("7", "8", "9")
             )
-        }
-    ) { padding ->
-        if (videos.isEmpty()) {
-            EmptyVaultState()
-        } else {
-            val contentModifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-            
-            if (expandedFolder != null) {
-                // Show videos in the selected folder
-                val folderVideos = groupedVideos[expandedFolder] ?: emptyList()
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = contentModifier,
-                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(folderVideos) { video ->
-                        VaultItem(
-                            video = video,
-                            onClick = { onVideoClick(video.lockerPath) },
-                            onUnlock = {
-                                scope.launch {
-                                    isProcessing = true
-                                    val success = unlockVideo(context, video, dao)
-                                    isProcessing = false
-                                    if (success) {
-                                        Toast.makeText(context, "Restored to Gallery", Toast.LENGTH_SHORT).show()
-                                        onRefresh()
-                                    }
-                                }
-                            }
-                        )
+            rows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    row.forEach { d ->
+                        KeypadCircleButton(label = d, onClick = { onDigitPressed(d) })
                     }
                 }
-            } else {
-                // Show folders and individual videos
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = contentModifier,
-                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // 1. Folders Section
-                    val folderNames = groupedVideos.keys.filterNotNull()
-                    if (folderNames.isNotEmpty()) {
-                        items(folderNames) { folderName ->
-                            VaultFolderItem(
-                                name = folderName,
-                                count = groupedVideos[folderName]?.size ?: 0,
-                                onClick = { viewModel.setExpandedFolder(folderName) },
-                                onUnlock = {
-                                    scope.launch {
-                                        isProcessing = true
-                                        val folderVideos = groupedVideos[folderName] ?: emptyList()
-                                        var successCount = 0
-                                        folderVideos.forEach { video ->
-                                            if (unlockVideo(context, video, dao)) successCount++
-                                        }
-                                        isProcessing = false
-                                        if (successCount > 0) {
-                                            Toast.makeText(context, "Restored $successCount videos to Gallery", Toast.LENGTH_SHORT).show()
-                                            onRefresh()
-                                        }
-                                    }
-                                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (canUseBiometric) {
+                    Surface(
+                        onClick = { launchBiometricPrompt() },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.size(68.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Fingerprint,
+                                contentDescription = stringResource(R.string.use_fingerprint),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(30.dp)
                             )
                         }
                     }
+                } else {
+                    Spacer(modifier = Modifier.size(68.dp))
+                }
 
-                    // 2. Individual Videos Section
-                    val individualVideos = groupedVideos[null] ?: emptyList()
-                    items(individualVideos) { video ->
-                        VaultItem(
-                            video = video,
-                            onClick = { onVideoClick(video.lockerPath) },
-                            onUnlock = {
-                                scope.launch {
-                                    isProcessing = true
-                                    val success = unlockVideo(context, video, dao)
-                                    isProcessing = false
-                                    if (success) {
-                                        Toast.makeText(context, "Restored to Gallery", Toast.LENGTH_SHORT).show()
-                                        onRefresh()
-                                    }
-                                }
-                            }
+                KeypadCircleButton(label = "0", onClick = { onDigitPressed("0") })
+
+                Surface(
+                    onClick = {
+                        if (enteredPin.isNotEmpty()) {
+                            enteredPin = enteredPin.dropLast(1)
+                        }
+                    },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.size(68.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Backspace,
+                            contentDescription = "Backspace",
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
             }
+
+            TextButton(onClick = { showForgotDialog = true }) {
+                Text(stringResource(R.string.forgot_pin))
+            }
+        }
+    }
+
+    if (showForgotDialog) {
+        ForgotPinResetDialog(
+            securityQuestion = securityQuestion,
+            onVerifyAnswer = { viewModel.verifySecurityAnswer(it) },
+            onUpdatePin = { viewModel.updatePin(it) },
+            onDismiss = { showForgotDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun KeypadCircleButton(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.size(68.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
 
 @Composable
-fun VaultFolderItem(
-    name: String,
-    count: Int,
-    onClick: () -> Unit,
-    onUnlock: () -> Unit
+private fun ForgotPinResetDialog(
+    securityQuestion: String,
+    onVerifyAnswer: suspend (String) -> Boolean,
+    onUpdatePin: suspend (String) -> Boolean,
+    onDismiss: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f))
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    Icons.Default.Folder,
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val incorrectAnswerText = stringResource(R.string.incorrect_answer)
+    val pinsDontMatchText = stringResource(R.string.pins_dont_match)
+    var step by remember { mutableStateOf(0) }
+    var answer by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (step == 0) stringResource(R.string.verify_identity)
+                else stringResource(R.string.reset_pin)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (step == 0) {
+                    Text(
+                        text = securityQuestion.ifBlank { stringResource(R.string.security_question_prompt) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    OutlinedTextField(
+                        value = answer,
+                        onValueChange = {
+                            answer = it
+                            errorMsg = null
+                        },
+                        label = { Text(stringResource(R.string.security_answer_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = {
+                            newPin = it.filter { c -> c.isDigit() }.take(4)
+                            errorMsg = null
+                        },
+                        label = { Text(stringResource(R.string.pin_label)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = {
+                            confirmPin = it.filter { c -> c.isDigit() }.take(4)
+                            errorMsg = null
+                        },
+                        label = { Text(stringResource(R.string.confirm_pin)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                errorMsg?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    if (step == 0) {
+                        if (onVerifyAnswer(answer)) {
+                            step = 1
+                            errorMsg = null
+                        } else {
+                            errorMsg = incorrectAnswerText
+                        }
+                    } else {
+                        when {
+                            newPin.length != 4 -> errorMsg = "PIN must be 4 digits"
+                            newPin != confirmPin -> errorMsg = pinsDontMatchText
+                            else -> {
+                                if (onUpdatePin(newPin)) {
+                                    Toast.makeText(context, R.string.toast_pin_updated, Toast.LENGTH_SHORT).show()
+                                    onDismiss()
+                                }
+                            }
+                        }
+                    }
+                }
+            }) {
+                Text(if (step == 0) stringResource(R.string.action_verify) else stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun VaultContentView(
+    viewModel: LockerViewModel,
+    lockedItems: List<LockedVideo>,
+    expandedFolder: String?,
+    bottomPadding: Dp,
+    onVideoClick: (String) -> Unit,
+    onAudioClick: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var confirmUnlockItem by remember { mutableStateOf<LockedVideo?>(null) }
+    var confirmUnlockFolder by remember { mutableStateOf<Pair<String, List<LockedVideo>>?>(null) }
+
+    val grouped = remember(lockedItems) {
+        lockedItems.groupBy { it.originFolderName?.takeIf { n -> n.isNotBlank() } ?: "Private" }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (expandedFolder != null) {
+                IconButton(onClick = { viewModel.setExpandedFolder(null) }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleMedium,
+                    text = expandedFolder ?: stringResource(R.string.locker_title),
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$count videos",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "${lockedItems.size} protected file(s)",
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            IconButton(
-                onClick = { onUnlock() },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-            ) {
+            IconButton(onClick = { viewModel.lock() }) {
                 Icon(
-                    imageVector = Icons.Default.LockOpen,
-                    contentDescription = "Unlock Folder",
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = "Lock Vault",
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
-    }
-}
 
-@Composable
-fun VaultItem(
-    video: com.arslandaim.omegaplayer.data.LockedVideo,
-    onClick: () -> Unit,
-    onUnlock: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(0.8f)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-    ) {
-        Column {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(File(video.lockerPath))
-                        .apply {
-                            if (!video.isAudio) {
-                                decoderFactory { result, options, _ -> VideoFrameDecoder(result.source, options) }
-                                videoFrameMillis(1000)
+        if (lockedItems.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyMediaState(
+                    icon = Icons.Default.Shield,
+                    title = stringResource(R.string.locker_empty),
+                    subtitle = "Move sensitive videos or audio from your library into Private Vault to hide them behind your PIN."
+                )
+            }
+        } else if (expandedFolder == null) {
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = bottomPadding + 16.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                items(grouped.entries.toList(), key = { it.key }) { (folderName, itemsInFolder) ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { viewModel.setExpandedFolder(folderName) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Folder,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = folderName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.items_count, itemsInFolder.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = {
+                                confirmUnlockFolder = folderName to itemsInFolder
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Default.LockOpen,
+                                    contentDescription = stringResource(R.string.unlock_file),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
-                        .build(),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    error = rememberVectorPainter(if (video.isAudio) Icons.Default.MusicNote else Icons.Default.Movie),
-                    fallback = rememberVectorPainter(if (video.isAudio) Icons.Default.MusicNote else Icons.Default.Movie)
-                )
-                
-                Surface(
-                    color = Color.Black.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                ) {
-                    Text(
-                        text = formatDuration(video.duration),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                
-                IconButton(
-                    onClick = onUnlock,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
-                ) {
-                    Icon(Icons.Default.LockOpen, "Unlock", tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
-            
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = video.name,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
+        } else {
+            val folderItems = grouped[expandedFolder].orEmpty()
+            if (folderItems.isEmpty()) {
+                LaunchedEffect(Unit) { viewModel.setExpandedFolder(null) }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = bottomPadding + 16.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(folderItems, key = { it.id }) { item ->
+                        val fileUri = remember(item.lockerPath) { Uri.fromFile(File(item.lockerPath)) }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    val uriStr = fileUri.toString()
+                                    if (item.isAudio) onAudioClick(uriStr) else onVideoClick(uriStr)
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (item.isAudio) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.MusicNote,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                } else {
+                                    VideoThumbnailBox(
+                                        uri = fileUri,
+                                        cacheKeyId = item.id.toLong() + 1_000_000L,
+                                        durationMs = item.duration,
+                                        modifier = Modifier
+                                            .width(108.dp)
+                                            .aspectRatio(16f / 9f)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (item.duration > 0L) {
+                                        Text(
+                                            text = FormatUtils.formatDuration(item.duration),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                IconButton(onClick = { confirmUnlockItem = item }) {
+                                    Icon(
+                                        imageVector = Icons.Default.LockOpen,
+                                        contentDescription = stringResource(R.string.unlock_file),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
-}
 
-@Composable
-fun EmptyVaultState() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                Icons.Default.VpnKey,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(stringResource(R.string.locker_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    confirmUnlockItem?.let { item ->
+        AlertDialog(
+            onDismissRequest = { confirmUnlockItem = null },
+            title = { Text(stringResource(R.string.unlock_file)) },
+            text = { Text(stringResource(R.string.unlock_confirm_msg, item.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = item
+                    confirmUnlockItem = null
+                    scope.launch {
+                        val ok = viewModel.unlockItem(context, target)
+                        Toast.makeText(
+                            context,
+                            if (ok) "Restored to gallery" else "Could not restore file",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUnlockItem = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    confirmUnlockFolder?.let { (name, items) ->
+        AlertDialog(
+            onDismissRequest = { confirmUnlockFolder = null },
+            title = { Text(stringResource(R.string.unlock_file)) },
+            text = { Text(stringResource(R.string.unlock_folder_confirm_msg, items.size, name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val list = items
+                    confirmUnlockFolder = null
+                    scope.launch {
+                        val count = viewModel.unlockFolderItems(context, list)
+                        Toast.makeText(
+                            context,
+                            "Restored $count of ${list.size} file(s)",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUnlockFolder = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }

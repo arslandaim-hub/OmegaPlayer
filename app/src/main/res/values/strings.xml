@@ -1,8 +1,10 @@
 <resources>
-    <!-- App & General Navigation -->
+    <!-- App & Navigation -->
     <string name="app_name">OmegaPlayer</string>
     <string name="nav_home">Home</string>
-    <string name="nav_locker">Locker</string>
+    <string name="nav_videos">Videos</string>
+    <string name="nav_audio">Audio</string>
+    <string name="nav_locker">Vault</string>
     <string name="nav_settings">Settings</string>
 
     <!-- General Actions -->
@@ -22,12 +24,20 @@
     <string name="action_more">More</string>
     <string name="action_ok">OK</string>
     <string name="action_retry">Retry</string>
+    <string name="action_reset">Reset</string>
 
-    <!-- Home & Media Tabs -->
+    <!-- Library & Media Tabs -->
     <string name="tab_videos">Videos</string>
-    <string name="tab_audios">Audios</string>
+    <string name="tab_audios">Audio</string>
     <string name="tab_playlists">Playlists</string>
+    <string name="section_folders">Folders</string>
+    <string name="section_all_videos">All Videos</string>
+    <string name="section_all_audio">All Audio</string>
+    <string name="continue_watching">Continue Watching</string>
+    <string name="sort_by">Sort By</string>
     <string name="storage_title">Storage</string>
+    <string name="storage_other">Other</string>
+    <string name="storage_free">Free</string>
     <string name="search_placeholder">Search media...</string>
     <string name="no_results_found">No results found</string>
     <string name="try_different_search">Try a different search term</string>
@@ -36,103 +46,132 @@
     <string name="library_empty">Your media library is empty</string>
     <string name="items_count">%1$d items</string>
     <string name="watch_history">Watch History</string>
-    <string name="view_all">View All</string>
-    <string name="no_history_yet">No history yet</string>
+    <string name="view_all">See All</string>
+    <string name="no_history_yet">No watch history yet</string>
     <string name="clear_history_title">Clear History</string>
-    <string name="clear_history_msg">Are you sure you want to clear all your watch history?</string>
+    <string name="clear_history_msg">Are you sure you want to clear all watch history?</string>
     <string name="clear_all">Clear All</string>
     <string name="resume_history">Resume History</string>
     <string name="pause_history">Pause History</string>
     <string name="delete_folder_confirm">Are you sure you want to delete folder \'%1$s\' and all its items?</string>
+    <string name="delete_playlist_title">Delete Playlist</string>
+    <string name="delete_playlist_msg">Delete playlist \'%1$s\'? Media files on your device will not be removed.</string>
     <string name="media_type_video">Video</string>
     <string name="media_type_audio">Audio</string>
+    <string name="grant_access">Grant Media Access</string>
+    <string name="partial_media_banner">Showing selected media only</string>
+    <string name="manage_access">Manage</string>
 
     <!-- Context Menus & Playlists -->
     <string name="menu_add_to_playlist">Add to Playlist</string>
     <string name="menu_remove_from_playlist">Remove from Playlist</string>
-    <string name="menu_move_to_locker">Move to Locker</string>
+    <string name="menu_move_to_locker">Move to Vault</string>
     <string name="menu_delete_folder">Delete Folder</string>
     <string name="menu_new_playlist">New Playlist</string>
     <string name="playlist_name_label">Playlist Name</string>
     <string name="no_playlists_yet">No playlists yet</string>
 
     <!-- Settings Screen -->
-    <string name="settings_title">App Settings</string>
+    <string name="settings_title">Settings</string>
     <string name="section_appearance">Appearance</string>
+    <string name="section_playback">Video Playback</string>
     <string name="app_theme">App Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="dynamic_color">Dynamic Color</string>
-    <string name="dynamic_color_sub">Use Material You colors from your wallpaper</string>
+    <string name="dynamic_color_sub">Adapt colors to your device wallpaper</string>
+    <string name="auto_resume_title">Auto-Resume Playback</string>
+    <string name="auto_resume_sub">Continue videos from where you left off</string>
+    <string name="auto_play_next_title">Auto-Play Next Video</string>
+    <string name="auto_play_next_sub">Automatically play the next video in folder</string>
+    <string name="auto_pip_title">Auto Picture-in-Picture</string>
+    <string name="auto_pip_sub">Enter PiP when leaving the video player</string>
+    <string name="decoder_pref_title">Software Decoder Fallback</string>
+    <string name="decoder_pref_sub">Prefer software decoding for tricky codecs</string>
+    <string name="seek_step_title">Double-Tap Seek Step</string>
     <string name="section_privacy">History &amp; Privacy</string>
-    <string name="watch_history_setting">Watch History</string>
+    <string name="watch_history_setting">Record Watch History</string>
     <string name="history_paused_sub">History recording is paused</string>
-    <string name="history_active_sub">Recording playback history</string>
-    <string name="section_security">Security</string>
-    <string name="change_locker_pin">Change Locker PIN</string>
+    <string name="history_active_sub">Saving playback progress and history</string>
+    <string name="section_security">Private Vault Security</string>
+    <string name="change_locker_pin">Change Vault PIN</string>
     <string name="change_pin_sub">Update your 4-digit security code</string>
-    <string name="fingerprint_unlock">Fingerprint Unlock</string>
-    <string name="biometric_supported_sub">Enable biometric access for locker</string>
-    <string name="biometric_unsupported_sub">Device doesn\'t support biometric</string>
-    <string name="section_storage">Storage Management</string>
-    <string name="auto_locking">Automatic Locking</string>
-    <string name="media_mgmt_permission">Requires Media Management permission</string>
+    <string name="fingerprint_unlock">Biometric Unlock</string>
+    <string name="biometric_supported_sub">Unlock vault with fingerprint or face</string>
+    <string name="biometric_unsupported_sub">Biometric authentication unavailable</string>
+    <string name="section_storage">Storage &amp; Permissions</string>
+    <string name="auto_locking">Seamless Vault Locking</string>
+    <string name="media_mgmt_permission">Grant Media Management for 1-tap vault moves</string>
     <string name="section_about">About</string>
     <string name="about_developer">About Developer</string>
     <string name="about_dev_sub">Information about the app developer</string>
     <string name="developer_info">Developed by Arsalan Daim Shar</string>
     <string name="view_source_code">View Source Code</string>
-    <string name="view_source_sub">Check the app source-code on GitHub</string>
-    <string name="version_format">Omega Player v:%1$s</string>
+    <string name="view_source_sub">Inspect OmegaPlayer on GitHub</string>
+    <string name="version_format">OmegaPlayer v%1$s</string>
     <string name="verify_identity">Verify Identity</string>
-    <string name="security_question_prompt">Please answer your security question to continue.</string>
+    <string name="security_question_prompt">Answer your security question to continue.</string>
     <string name="security_answer_label">Security Answer</string>
     <string name="incorrect_answer">Incorrect answer</string>
     <string name="new_security_pin">New Security PIN</string>
-    <string name="enter_new_pin_prompt">Enter a new 4-digit code to protect your videos.</string>
+    <string name="enter_new_pin_prompt">Enter a new 4-digit numeric code.</string>
     <string name="pin_label">4-digit PIN</string>
-    <string name="toast_setup_pin_first">Setup PIN first</string>
-    <string name="toast_biometric_updated">Biometric updated</string>
+    <string name="toast_setup_pin_first">Set up a Vault PIN first</string>
+    <string name="toast_biometric_updated">Biometric setting updated</string>
     <string name="toast_pin_updated">PIN updated successfully</string>
 
-    <!-- Locker Screen -->
-    <string name="locker_title">Private Locker</string>
-    <string name="setup_pin_title">Set Up Security PIN</string>
-    <string name="setup_pin_sub">Create a 4-digit PIN to secure your private media</string>
-    <string name="enter_pin_title">Enter Security PIN</string>
+    <!-- Vault / Locker Screen -->
+    <string name="locker_title">Private Vault</string>
+    <string name="setup_pin_title">Set Up Vault PIN</string>
+    <string name="setup_pin_sub">Create a 4-digit PIN to protect private videos and audio</string>
+    <string name="enter_pin_title">Unlock Private Vault</string>
     <string name="enter_pin_sub">Enter your 4-digit PIN to access locked files</string>
-    <string name="security_question_title">Security Question</string>
-    <string name="security_question_sub">Select a question to recover your PIN if forgotten</string>
+    <string name="security_question_title">Recovery Question</string>
+    <string name="security_question_sub">Used to reset your PIN if forgotten</string>
     <string name="select_question">Select Security Question</string>
-    <string name="your_answer_label">Your Answer</string>
-    <string name="confirm_pin">Confirm PIN</string>
+    <string name="your_answer_label">Recovery Answer</string>
+    <string name="confirm_pin">Confirm 4-digit PIN</string>
     <string name="pins_dont_match">PINs do not match</string>
     <string name="forgot_pin">Forgot PIN?</string>
     <string name="reset_pin">Reset PIN</string>
-    <string name="use_fingerprint">Use Fingerprint</string>
+    <string name="use_fingerprint">Use Biometric</string>
     <string name="no_locked_videos">No locked files in this folder</string>
-    <string name="locker_empty">Your private locker is empty</string>
-    <string name="unlock_file">Unlock File</string>
-    <string name="unlock_confirm_msg">Are you sure you want to unlock \'%1$s\'?</string>
+    <string name="locker_empty">Your private vault is empty</string>
+    <string name="unlock_file">Restore to Gallery</string>
+    <string name="unlock_confirm_msg">Restore \'%1$s\' back to your device gallery?</string>
+    <string name="unlock_folder_confirm_msg">Restore all %1$d items in \'%2$s\' back to your gallery?</string>
 
     <!-- Video Player -->
-    <string name="video_info">Video Information</string>
+    <string name="video_info">Media Properties</string>
     <string name="info_name">Name</string>
     <string name="info_size">Size</string>
     <string name="info_path">Path</string>
     <string name="info_duration">Duration</string>
+    <string name="info_resolution">Resolution</string>
+    <string name="info_codec">Video / Audio</string>
     <string name="playback_error">Playback Error</string>
     <string name="aspect_fit">Fit</string>
-    <string name="aspect_zoom">Zoom</string>
+    <string name="aspect_zoom">Crop</string>
     <string name="aspect_fill">Stretch</string>
-    <string name="unlock_player_prompt">Unlock the player to exit</string>
+    <string name="aspect_16_9">16:9</string>
+    <string name="aspect_4_3">4:3</string>
+    <string name="unlock_player_prompt">Unlock screen controls to exit</string>
     <string name="video_badge">VIDEO</string>
     <string name="video_playback_default_title">Video Playback</string>
     <string name="playing_in_background">Playing in background</string>
     <string name="state_paused">Paused</string>
     <string name="expand_video_player">Expand Fullscreen Video Player</string>
     <string name="close_mini_player">Close Mini Player</string>
+    <string name="tracks_title">Audio &amp; Subtitles</string>
+    <string name="audio_tracks">Audio Tracks</string>
+    <string name="subtitles_title">Subtitles</string>
+    <string name="subtitles_off">Off</string>
+    <string name="load_external_subtitle">Load External Subtitle (.srt / .vtt / .ass)</string>
+    <string name="pip_mode">Picture-in-Picture</string>
+    <string name="playback_tools">Playback Tools</string>
+    <string name="ab_loop">A–B Loop</string>
+    <string name="reset_zoom">Reset Zoom</string>
 
     <!-- Audio Player & Equalizer -->
     <string name="now_playing">Now Playing</string>
@@ -150,8 +189,9 @@
     <string name="preset_rock">Rock</string>
     <string name="preset_pop">Pop</string>
     <string name="preset_vocal">Vocal</string>
+    <string name="preset_cinema">Cinema</string>
     <string name="preset_custom">Custom</string>
-    <string name="bass_label">Bass (60Hz)</string>
+    <string name="bass_label">Bass Boost</string>
     <string name="mid_label">Mid (1kHz)</string>
     <string name="treble_label">Treble (14kHz)</string>
     <string name="playback_speed_format">Playback Speed (%1$sx)</string>

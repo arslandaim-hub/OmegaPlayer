@@ -10,10 +10,13 @@ import android.app.RecoverableSecurityException
 import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
+import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import android.webkit.MimeTypeMap
 import com.arslandaim.omegaplayer.data.AudioModel
 import com.arslandaim.omegaplayer.data.LockedVideo
 import com.arslandaim.omegaplayer.data.LockerDao
@@ -23,75 +26,293 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.UUID
 
-import android.media.MediaScannerConnection
-import android.net.Uri
+data class StagedVaultEntry(
+    val sourceUri: Uri,
+    val originalPath: String,
+    val lockerPath: String,
+    val name: String,
+    val duration: Long,
+    val originFolderName: String?,
+    val isAudio: Boolean,
+    val mimeType: String
+)
 
 sealed class MoveToLockerResult {
-    object Success : MoveToLockerResult()
-    data class RequiresUserConsent(val intentSender: IntentSender) : MoveToLockerResult()
-    object Error : MoveToLockerResult()
+    data class Success(val entries: List<StagedVaultEntry>) : MoveToLockerResult()
+    data class RequiresUserConsent(
+        val intentSender: IntentSender,
+        val pendingEntries: List<StagedVaultEntry>,
+        val alreadyMovedEntries: List<StagedVaultEntry> = emptyList()
+    ) : MoveToLockerResult()
+    data object Error : MoveToLockerResult()
+}
+
+private fun createUniqueVaultFile(lockerDir: File, originalName: String): File {
+    val ext = originalName.substringAfterLast('.', "").lowercase()
+    val safeExt = if (ext.isNotBlank() && ext.length <= 6 && ext.all { it.isLetterOrDigit() }) ".$ext" else ""
+    return File(lockerDir, "${UUID.randomUUID()}$safeExt")
+}
+
+fun cleanupStagedVaultFiles(entries: List<StagedVaultEntry>) {
+    entries.forEach { entry ->
+        try {
+            val file = File(entry.lockerPath)
+            if (file.exists()) file.delete()
+        } catch (e: Exception) {
+            Log.w("OmegaPlayer", "Failed to clean up staged vault file: ${entry.lockerPath}", e)
+        }
+    }
 }
 
 suspend fun prepareMoveToLocker(
     context: Context,
     video: VideoModel
-): MoveToLockerResult = prepareMoveToLockerInternal(context, video.uri, video.name)
+): MoveToLockerResult = prepareSingleMoveInternal(
+    context = context,
+    uri = video.uri,
+    originalPath = video.path,
+    name = video.name,
+    duration = video.duration,
+    originFolderName = video.folderName,
+    isAudio = false,
+    mimeType = video.mimeType
+)
 
 suspend fun prepareAudioMoveToLocker(
     context: Context,
     audio: AudioModel
-): MoveToLockerResult = prepareMoveToLockerInternal(context, audio.uri, audio.name)
+): MoveToLockerResult = prepareSingleMoveInternal(
+    context = context,
+    uri = audio.uri,
+    originalPath = audio.path,
+    name = audio.name,
+    duration = audio.duration,
+    originFolderName = audio.folderName,
+    isAudio = true,
+    mimeType = audio.mimeType
+)
 
-private suspend fun prepareMoveToLockerInternal(
+private suspend fun prepareSingleMoveInternal(
     context: Context,
     uri: Uri,
-    name: String
+    originalPath: String,
+    name: String,
+    duration: Long,
+    originFolderName: String?,
+    isAudio: Boolean,
+    mimeType: String
 ): MoveToLockerResult = withContext(Dispatchers.IO) {
     val lockerDir = File(context.filesDir, "locker")
     if (!lockerDir.exists() && !lockerDir.mkdirs()) {
         Log.e("OmegaPlayer", "Failed to create locker directory")
         return@withContext MoveToLockerResult.Error
     }
-    
-    val destFile = File(lockerDir, name)
+
+    val destFile = createUniqueVaultFile(lockerDir, name)
 
     try {
-        // 1. Copy to locker with verification
         context.contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(destFile).use { output ->
                 input.copyTo(output)
             }
         } ?: return@withContext MoveToLockerResult.Error
 
-        // Verify copy exists and has size
         if (!destFile.exists() || destFile.length() == 0L) {
-            Log.e("OmegaPlayer", "Copy failed or file is empty")
+            if (destFile.exists()) destFile.delete()
             return@withContext MoveToLockerResult.Error
         }
 
-        // 2. Try delete original
+        val entry = StagedVaultEntry(
+            sourceUri = uri,
+            originalPath = originalPath,
+            lockerPath = destFile.absolutePath,
+            name = name,
+            duration = duration,
+            originFolderName = originFolderName,
+            isAudio = isAudio,
+            mimeType = mimeType
+        )
+
         try {
             val deleted = context.contentResolver.delete(uri, null, null)
             if (deleted > 0) {
-                return@withContext MoveToLockerResult.Success
-            } else {
-                Log.w("OmegaPlayer", "Delete returned 0, might need consent or file already gone")
+                return@withContext MoveToLockerResult.Success(listOf(entry))
             }
         } catch (e: Exception) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val intentSender = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri)).intentSender
-                return@withContext MoveToLockerResult.RequiresUserConsent(intentSender)
+                val intentSender = MediaStore.createDeleteRequest(
+                    context.contentResolver,
+                    listOf(uri)
+                ).intentSender
+                return@withContext MoveToLockerResult.RequiresUserConsent(
+                    intentSender = intentSender,
+                    pendingEntries = listOf(entry)
+                )
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && e is RecoverableSecurityException) {
-                return@withContext MoveToLockerResult.RequiresUserConsent(e.userAction.actionIntent.intentSender)
+                return@withContext MoveToLockerResult.RequiresUserConsent(
+                    intentSender = e.userAction.actionIntent.intentSender,
+                    pendingEntries = listOf(entry)
+                )
             }
-            Log.e("OmegaPlayer", "Failed to delete source", e)
+            Log.e("OmegaPlayer", "Failed to delete source media", e)
+            destFile.delete()
+            return@withContext MoveToLockerResult.Error
         }
+
+        // Delete returned 0 without throwing on Android 11+ -> request user consent
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val intentSender = MediaStore.createDeleteRequest(
+                context.contentResolver,
+                listOf(uri)
+            ).intentSender
+            return@withContext MoveToLockerResult.RequiresUserConsent(
+                intentSender = intentSender,
+                pendingEntries = listOf(entry)
+            )
+        }
+
+        destFile.delete()
+        MoveToLockerResult.Error
     } catch (e: Exception) {
         Log.e("OmegaPlayer", "Error preparing move to locker", e)
         if (destFile.exists()) destFile.delete()
+        MoveToLockerResult.Error
     }
-    return@withContext MoveToLockerResult.Error
+}
+
+suspend fun bulkPrepareMoveToLocker(
+    context: Context,
+    videos: List<VideoModel>
+): MoveToLockerResult = bulkPrepareInternal(
+    context = context,
+    items = videos.map { v ->
+        BulkSource(
+            uri = v.uri,
+            originalPath = v.path,
+            name = v.name,
+            duration = v.duration,
+            originFolderName = v.folderName,
+            isAudio = false,
+            mimeType = v.mimeType
+        )
+    }
+)
+
+suspend fun bulkPrepareAudioMoveToLocker(
+    context: Context,
+    audios: List<AudioModel>
+): MoveToLockerResult = bulkPrepareInternal(
+    context = context,
+    items = audios.map { a ->
+        BulkSource(
+            uri = a.uri,
+            originalPath = a.path,
+            name = a.name,
+            duration = a.duration,
+            originFolderName = a.folderName,
+            isAudio = true,
+            mimeType = a.mimeType
+        )
+    }
+)
+
+private data class BulkSource(
+    val uri: Uri,
+    val originalPath: String,
+    val name: String,
+    val duration: Long,
+    val originFolderName: String?,
+    val isAudio: Boolean,
+    val mimeType: String
+)
+
+private suspend fun bulkPrepareInternal(
+    context: Context,
+    items: List<BulkSource>
+): MoveToLockerResult = withContext(Dispatchers.IO) {
+    if (items.isEmpty()) return@withContext MoveToLockerResult.Error
+    val lockerDir = File(context.filesDir, "locker")
+    if (!lockerDir.exists() && !lockerDir.mkdirs()) return@withContext MoveToLockerResult.Error
+
+    val moved = mutableListOf<StagedVaultEntry>()
+    val needsConsent = mutableListOf<StagedVaultEntry>()
+    var api29IntentSender: IntentSender? = null
+
+    for (item in items) {
+        val destFile = createUniqueVaultFile(lockerDir, item.name)
+        try {
+            context.contentResolver.openInputStream(item.uri)?.use { input ->
+                FileOutputStream(destFile).use { output -> input.copyTo(output) }
+            } ?: continue
+
+            if (!destFile.exists() || destFile.length() == 0L) {
+                destFile.delete()
+                continue
+            }
+
+            val entry = StagedVaultEntry(
+                sourceUri = item.uri,
+                originalPath = item.originalPath,
+                lockerPath = destFile.absolutePath,
+                name = item.name,
+                duration = item.duration,
+                originFolderName = item.originFolderName,
+                isAudio = item.isAudio,
+                mimeType = item.mimeType
+            )
+
+            try {
+                val deleted = context.contentResolver.delete(item.uri, null, null)
+                if (deleted > 0) {
+                    moved.add(entry)
+                } else {
+                    needsConsent.add(entry)
+                }
+            } catch (e: Exception) {
+                if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && e is RecoverableSecurityException) {
+                    if (api29IntentSender == null) {
+                        api29IntentSender = e.userAction.actionIntent.intentSender
+                        needsConsent.add(entry)
+                    } else {
+                        // API 29 only consents one item per RecoverableSecurityException
+                        destFile.delete()
+                    }
+                } else {
+                    needsConsent.add(entry)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("OmegaPlayer", "Failed to copy ${item.name}", e)
+            if (destFile.exists()) destFile.delete()
+        }
+    }
+
+    if (needsConsent.isNotEmpty()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val intentSender = MediaStore.createDeleteRequest(
+                context.contentResolver,
+                needsConsent.map { it.sourceUri }
+            ).intentSender
+            return@withContext MoveToLockerResult.RequiresUserConsent(
+                intentSender = intentSender,
+                pendingEntries = needsConsent,
+                alreadyMovedEntries = moved
+            )
+        } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && api29IntentSender != null) {
+            return@withContext MoveToLockerResult.RequiresUserConsent(
+                intentSender = api29IntentSender,
+                pendingEntries = needsConsent,
+                alreadyMovedEntries = moved
+            )
+        } else {
+            // Cannot delete without consent -> clean up un-deleted staged copies
+            cleanupStagedVaultFiles(needsConsent)
+        }
+    }
+
+    if (moved.isNotEmpty()) MoveToLockerResult.Success(moved) else MoveToLockerResult.Error
 }
 
 suspend fun unlockVideo(
@@ -101,13 +322,13 @@ suspend fun unlockVideo(
 ): Boolean = withContext(Dispatchers.IO) {
     val lockerFile = File(video.lockerPath)
     if (!lockerFile.exists()) {
-        Log.e("OmegaPlayer", "Locker file not found: ${video.lockerPath}")
+        Log.e("OmegaPlayer", "Locker file missing, pruning orphan DB row: ${video.lockerPath}")
+        dao.deleteLockedVideo(video)
         return@withContext false
     }
 
     try {
         val resolver = context.contentResolver
-        
         val mediaCollection = if (video.isAudio) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -122,164 +343,80 @@ suspend fun unlockVideo(
             }
         }
 
-        // Use origin folder name if available, otherwise default to OmegaPlayer
-        val folderName = video.originFolderName ?: "OmegaPlayer"
+        val folderName = video.originFolderName?.takeIf { it.isNotBlank() } ?: "OmegaPlayer"
         val baseDir = if (video.isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
-        val targetDir = File(Environment.getExternalStoragePublicDirectory(baseDir), folderName)
-        if (!targetDir.exists()) targetDir.mkdirs()
-        
-        var targetFile = File(targetDir, video.name)
-        
-        // If file exists, we need to handle it (e.g., rename or delete)
-        if (targetFile.exists()) {
-            val nameWithoutExt = video.name.substringBeforeLast(".")
-            val ext = video.name.substringAfterLast(".", "")
-            val suffix = if (ext.isNotEmpty()) ".$ext" else ""
-            targetFile = File(targetDir, "${nameWithoutExt}_${System.currentTimeMillis()}$suffix")
-        }
-
-        val mediaDetails = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, targetFile.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, if (video.isAudio) "audio/mpeg" else "video/mp4")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, baseDir + "/" + folderName)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        }
-
-        val contentUri = resolver.insert(mediaCollection, mediaDetails) ?: return@withContext false
-
-        resolver.openOutputStream(contentUri)?.use { outputStream ->
-            FileInputStream(lockerFile).use { inputStream ->
-                inputStream.copyTo(outputStream)
-            }
-        } ?: return@withContext false
+        val resolvedMime = resolveMimeType(video)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            mediaDetails.clear()
-            mediaDetails.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(contentUri, mediaDetails, null, null)
-        }
+            val mediaDetails = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, video.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, resolvedMime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$baseDir/$folderName")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
 
-        // 3. Scan the new file so it shows up in Home/Gallery
-        MediaScannerConnection.scanFile(context, arrayOf(targetFile.absolutePath), null) { path, uri ->
-            Log.d("OmegaPlayer", "Scanned unlocked media: $uri at $path")
-        }
+            val contentUri = resolver.insert(mediaCollection, mediaDetails) ?: return@withContext false
+            try {
+                resolver.openOutputStream(contentUri)?.use { outputStream ->
+                    FileInputStream(lockerFile).use { inputStream ->
+                        inputStream.copyTo(outputStream)
+                    }
+                } ?: run {
+                    resolver.delete(contentUri, null, null)
+                    return@withContext false
+                }
 
-        // 4. Final Cleanup
-        if (lockerFile.delete()) {
-            dao.deleteLockedVideo(video)
-            return@withContext true
+                val finalizeValues = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                resolver.update(contentUri, finalizeValues, null, null)
+            } catch (e: Exception) {
+                resolver.delete(contentUri, null, null)
+                throw e
+            }
         } else {
-            Log.e("OmegaPlayer", "Failed to delete locker file after unlock")
+            @Suppress("DEPRECATION")
+            val targetDir = File(Environment.getExternalStoragePublicDirectory(baseDir), folderName)
+            if (!targetDir.exists()) targetDir.mkdirs()
+
+            var targetFile = File(targetDir, video.name)
+            if (targetFile.exists()) {
+                val base = video.name.substringBeforeLast(".")
+                val ext = video.name.substringAfterLast(".", "")
+                val suffix = if (ext.isNotEmpty()) ".$ext" else ""
+                targetFile = File(targetDir, "${base}_${System.currentTimeMillis()}$suffix")
+            }
+
+            FileInputStream(lockerFile).use { input ->
+                FileOutputStream(targetFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(targetFile.absolutePath),
+                arrayOf(resolvedMime),
+                null
+            )
         }
+
+        if (!lockerFile.delete()) {
+            Log.w("OmegaPlayer", "Unlocked copy succeeded, but failed to delete vault file: ${lockerFile.absolutePath}")
+        }
+        dao.deleteLockedVideo(video)
+        true
     } catch (e: Exception) {
         Log.e("OmegaPlayer", "Error unlocking media", e)
+        false
     }
-    return@withContext false
 }
 
-/**
- * Rename a folder by updating RELATIVE_PATH for each video file within it (Android 10+)
- * or renaming the physical directory (Legacy).
- */
-/**
- * Prepare to move multiple videos to locker.
- * Returns Success if all moved, RequiresUserConsent if some need bulk delete permission, or Error.
- */
-suspend fun bulkPrepareMoveToLocker(
-    context: Context,
-    videos: List<VideoModel>
-): MoveToLockerResult = bulkPrepareMoveToLockerInternal(context, videos.map { it.uri to it.name })
-
-suspend fun bulkPrepareAudioMoveToLocker(
-    context: Context,
-    audios: List<AudioModel>
-): MoveToLockerResult = bulkPrepareMoveToLockerInternal(context, audios.map { it.uri to it.name })
-
-private suspend fun bulkPrepareMoveToLockerInternal(
-    context: Context,
-    mediaItems: List<Pair<Uri, String>>
-): MoveToLockerResult = withContext(Dispatchers.IO) {
-    val lockerDir = File(context.filesDir, "locker")
-    if (!lockerDir.exists() && !lockerDir.mkdirs()) return@withContext MoveToLockerResult.Error
-
-    val needsConsent = mutableListOf<Uri>()
-    var successCount = 0
-
-    mediaItems.forEach { (uri, name) ->
-        val destFile = File(lockerDir, name)
-        try {
-            // Copy
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(destFile).use { output -> input.copyTo(output) }
-            }
-            
-            // Try Delete
-            try {
-                val deleted = context.contentResolver.delete(uri, null, null)
-                if (deleted > 0) {
-                    successCount++
-                } else {
-                    needsConsent.add(uri)
-                }
-            } catch (e: Exception) {
-                needsConsent.add(uri)
-            }
-        } catch (e: Exception) {
-            Log.e("OmegaPlayer", "Failed to copy $name", e)
-        }
+private fun resolveMimeType(video: LockedVideo): String {
+    video.mimeType?.takeIf { it.contains("/") && !it.endsWith("/*") }?.let { return it }
+    val ext = video.name.substringAfterLast('.', "").lowercase()
+    if (ext.isNotBlank()) {
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
     }
-
-    if (needsConsent.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val intentSender = MediaStore.createDeleteRequest(context.contentResolver, needsConsent).intentSender
-        return@withContext MoveToLockerResult.RequiresUserConsent(intentSender)
-    }
-
-    if (successCount == mediaItems.size) return@withContext MoveToLockerResult.Success
-    if (successCount > 0 || needsConsent.isNotEmpty()) return@withContext MoveToLockerResult.Success // Partial success treated as success for now
-    
-    return@withContext MoveToLockerResult.Error
-}
-
-suspend fun renameFolder(
-    context: Context,
-    oldName: String,
-    newName: String,
-    videos: List<VideoModel>
-): Boolean = withContext(Dispatchers.IO) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        try {
-            var successCount = 0
-            videos.forEach { video ->
-                val values = ContentValues().apply {
-                    val relativePath = Environment.DIRECTORY_MOVIES + "/" + newName
-                    put(MediaStore.Video.Media.RELATIVE_PATH, relativePath)
-                }
-                val updated = context.contentResolver.update(video.uri, values, null, null)
-                if (updated > 0) successCount++
-            }
-            return@withContext successCount > 0
-        } catch (e: Exception) {
-            Log.e("OmegaPlayer", "Failed to rename folder via MediaStore", e)
-            return@withContext false
-        }
-    } else {
-        try {
-            val firstVideo = videos.firstOrNull() ?: return@withContext false
-            val folderFile = File(firstVideo.path).parentFile ?: return@withContext false
-            val newFolderFile = File(folderFile.parentFile, newName)
-            if (folderFile.renameTo(newFolderFile)) {
-                MediaScannerConnection.scanFile(
-                    context, 
-                    newFolderFile.listFiles()?.map { it.absolutePath }?.toTypedArray(), 
-                    null, null
-                )
-                return@withContext true
-            }
-        } catch (e: Exception) {
-            Log.e("OmegaPlayer", "Legacy rename failed", e)
-        }
-    }
-    return@withContext false
+    return if (video.isAudio) "audio/mpeg" else "video/mp4"
 }

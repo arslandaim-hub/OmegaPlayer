@@ -6,4 +6,4 @@
     android:layout_height="match_parent"
     app:surface_type="texture_view"
     app:use_controller="false"
-    android:keepScreenOn="true" />
+    app:shutter_background_color="@android:color/black" />
