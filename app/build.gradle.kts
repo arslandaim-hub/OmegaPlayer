@@ -19,8 +19,8 @@ android {
         applicationId = "com.arslandaim.omegaplayer"
         minSdk = 25
         targetSdk = 37
-        versionCode = 7
-        versionName = "2.0.0"
+        versionCode = 8
+        versionName = "2.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
